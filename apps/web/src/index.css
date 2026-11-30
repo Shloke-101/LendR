@@ -1,0 +1,18 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    background-color: #060b16;
+    background-image:
+      radial-gradient(circle at 15% 0%, rgba(59, 130, 246, 0.12), transparent 36%),
+      radial-gradient(circle at 85% 10%, rgba(139, 92, 246, 0.1), transparent 32%);
+    color: #e2e8f0;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
