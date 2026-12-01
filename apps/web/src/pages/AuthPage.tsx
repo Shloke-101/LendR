@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Activity, ArrowRight, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { loginUser, registerUser } from '@/lib/api';
+import { API_BASE_URL, loginUser, registerUser } from '@/lib/api';
 import { useAppStore } from '@/store/useAppStore';
 
 export function AuthPage() {
@@ -24,10 +24,29 @@ export function AuthPage() {
           : await registerUser(email, password);
       setSession(res.access_token, res.user);
     } catch (err: unknown) {
-      const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        'Authentication failed. Verify API connectivity and credentials.';
-      setError(detail);
+      const response = (err as { response?: { status?: number; data?: { detail?: unknown } } })
+        ?.response;
+      const detail = response?.data?.detail;
+      if (!response) {
+        // No HTTP response at all: API down, wrong URL, or blocked by CORS.
+        setError(
+          `Cannot reach the LendR API at ${API_BASE_URL}. Make sure the backend is running (.\\start-backend.ps1).`,
+        );
+      } else if (typeof detail === 'string') {
+        setError(
+          response.status === 409 ? `${detail} Use "Sign in instead" below.` : detail,
+        );
+      } else if (Array.isArray(detail)) {
+        // FastAPI validation errors (e.g. password too short, invalid email)
+        setError(
+          detail
+            .map((d: { msg?: string }) => d?.msg?.replace(/^Value error, /, ''))
+            .filter(Boolean)
+            .join(' '),
+        );
+      } else {
+        setError(`Request failed (HTTP ${response.status}).`);
+      }
     } finally {
       setLoading(false);
     }

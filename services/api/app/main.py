@@ -52,6 +52,11 @@ app = FastAPI(
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
+    # In development, accept the dashboard on any local port (Vite moves to 5174,
+    # 5175, ... when 5173 is already taken).
+    allow_origin_regex=(
+        r"http://(localhost|127\.0\.0\.1)(:\d+)?" if settings.app_env == "development" else None
+    ),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
