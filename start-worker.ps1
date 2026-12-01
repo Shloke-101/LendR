@@ -1,9 +1,7 @@
 param(
-    [string]$Email = "worker@lendr.dev",
-    [string]$Password = "LendrDemo123!",
-    [string]$WorkerName = $env:COMPUTERNAME,
+    # Connect key from the dashboard: My Machines -> Add machine.
+    [Parameter(Mandatory = $true)][string]$Key,
     [string]$ApiUrl = "http://localhost:8000",
-    [string]$WsUrl = "ws://localhost:8000",
     # 0 = use the CPU/RAM limits from the dashboard Settings page (recommended).
     [int]$MaxCpu = 0,
     [int]$MaxRam = 0
@@ -20,17 +18,10 @@ if (-not (Test-Path $VenvPython)) {
     & $VenvPython -m pip install -r (Join-Path $WorkerDir "requirements.txt")
 }
 
-$WorkerArgs = @(
-    "main.py",
-    "--email", $Email,
-    "--password", $Password,
-    "--worker-name", $WorkerName,
-    "--api-url", $ApiUrl,
-    "--ws-url", $WsUrl
-)
+$WorkerArgs = @("main.py", "--key", $Key, "--api-url", $ApiUrl)
 if ($MaxCpu -gt 0) { $WorkerArgs += @("--max-cpu", $MaxCpu) }
 if ($MaxRam -gt 0) { $WorkerArgs += @("--max-ram", $MaxRam) }
 
 Set-Location $WorkerDir
-Write-Host "Starting LendR Worker Agent '$WorkerName' as $Email -> $ApiUrl ..."
+Write-Host "Starting LendR worker -> $ApiUrl ..."
 & $VenvPython @WorkerArgs

@@ -1,182 +1,156 @@
-import { useState, type FormEvent } from 'react';
-import { Activity, ArrowRight, Lock, Mail, ShieldCheck } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { API_BASE_URL, loginUser, registerUser } from '@/lib/api';
-import { useAppStore } from '@/store/useAppStore';
+import { useState } from 'react';
+import { ArrowRight } from 'lucide-react';
+import { Logo } from '@/components/layout/AppLayout';
+import { Alert, Button, Field } from '@/components/ui';
+import { endpoints, errorMessage } from '@/lib/api';
+import { useSession } from '@/lib/store';
+import { cn } from '@/lib/utils';
+
+const STEPS = [
+  {
+    title: 'Contribute capacity',
+    text: 'Install the LendR worker and allocate idle CPU and memory, within limits you set and can change at any time.',
+  },
+  {
+    title: 'Earn verified credits',
+    text: 'Credits are issued only after each completed task is independently verified. Reaching 1,000 credits unlocks borrowing.',
+  },
+  {
+    title: 'Run workloads on the network',
+    text: 'Submit jobs to available peer machines. Credits are held in reserve and released only when results are confirmed.',
+  },
+];
+
+type Mode = 'login' | 'register';
+
+export function validateRegistration(v: { full_name: string; email: string; password: string; confirm: string }) {
+  const errors: Record<string, string> = {};
+  if (v.full_name.trim().length < 2) errors.full_name = 'Enter your full name.';
+  if (!/^\S+@\S+\.\S+$/.test(v.email.trim())) errors.email = 'Enter a valid email address.';
+  if (v.password.length < 8) errors.password = 'Use at least 8 characters.';
+  else if (!/[A-Za-z]/.test(v.password) || !/\d/.test(v.password)) errors.password = 'Include at least one letter and one number.';
+  if (v.confirm !== v.password) errors.confirm = 'Passwords do not match.';
+  return errors;
+}
 
 export function AuthPage() {
-  const { setSession } = useAppStore();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const signIn = useSession((s) => s.signIn);
+  const [mode, setMode] = useState<Mode>('register');
+  const [form, setForm] = useState({ full_name: '', email: '', password: '', confirm: '' });
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e: FormEvent) => {
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setForm({ ...form, [k]: e.target.value });
+    setErrors({ ...errors, [k]: '' });
+  };
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setLoading(true);
+    if (mode === 'register') {
+      const v = validateRegistration(form);
+      setErrors(v);
+      if (Object.keys(v).length) return;
+    } else if (!form.email || !form.password) {
+      setError('Enter your email and password.');
+      return;
+    }
+    setBusy(true);
     try {
       const res =
-        mode === 'login'
-          ? await loginUser(email, password)
-          : await registerUser(email, password);
-      setSession(res.access_token, res.user);
-    } catch (err: unknown) {
-      const response = (err as { response?: { status?: number; data?: { detail?: unknown } } })
-        ?.response;
-      const detail = response?.data?.detail;
-      if (!response) {
-        // No HTTP response at all: API down, wrong URL, or blocked by CORS.
-        setError(
-          `Cannot reach the LendR API at ${API_BASE_URL}. Make sure the backend is running (.\\start-backend.ps1).`,
-        );
-      } else if (typeof detail === 'string') {
-        setError(
-          response.status === 409 ? `${detail} Use "Sign in instead" below.` : detail,
-        );
-      } else if (Array.isArray(detail)) {
-        // FastAPI validation errors (e.g. password too short, invalid email)
-        setError(
-          detail
-            .map((d: { msg?: string }) => d?.msg?.replace(/^Value error, /, ''))
-            .filter(Boolean)
-            .join(' '),
-        );
-      } else {
-        setError(`Request failed (HTTP ${response.status}).`);
-      }
+        mode === 'register'
+          ? await endpoints.register({ full_name: form.full_name, email: form.email, password: form.password, confirm_password: form.confirm })
+          : await endpoints.login({ email: form.email, password: form.password });
+      await signIn(res.access_token);
+    } catch (err) {
+      setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
+  const switchMode = (m: Mode) => {
+    setMode(m);
+    setErrors({});
+    setError(null);
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 py-12">
-      <div className="grid w-full max-w-4xl gap-8 lg:grid-cols-2 lg:items-center">
-        <div className="space-y-6">
-          <div className="inline-flex items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 px-4 py-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-blue-500 to-violet-600">
-              <Activity className="h-4 w-4 text-white" />
-            </div>
-            <span className="text-sm font-semibold tracking-tight text-white">
-              LendR Distributed Compute
-            </span>
-          </div>
-
-          <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
-            LEND idle compute.
-            <span className="block bg-gradient-to-r from-blue-400 to-violet-400 bg-clip-text text-transparent">
-              EARN points. BORROW capacity.
-            </span>
+    <div className="flex min-h-screen flex-col bg-bg lg:flex-row">
+      <section className="flex flex-1 flex-col justify-between gap-12 border-b border-line px-6 py-8 sm:px-12 lg:border-b-0 lg:border-r lg:py-12">
+        <Logo />
+        <div className="max-w-xl">
+          <p className="font-mono text-xs uppercase tracking-[0.14em] text-muted">Peer-to-peer compute marketplace</p>
+          <h1 className="text-display mt-4 font-semibold text-fg">
+            Compute capacity,
+            <br />
+            shared between peers.
           </h1>
-
-          <p className="text-sm leading-relaxed text-slate-400">
-            Connect trusted workstations over outbound authenticated WebSockets, execute
-            mathematically verifiable workloads, and earn LendR Points (LP) in an auditable
-            ledger.
+          <p className="mt-5 max-w-lg text-base leading-relaxed text-muted">
+            LendR pools idle CPU and memory from members’ machines. Contribute capacity, earn credits for
+            verified work, and use those credits to run jobs across the network.
           </p>
-
-          <div className="flex items-start gap-3 rounded-2xl border border-slate-800/80 bg-[#0c1324]/80 p-4 text-xs text-slate-300">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
-            <div>
-              <p className="font-medium text-slate-200">Controlled MVP Execution Policy</p>
-              <p className="mt-1 text-slate-400">
-                Only strictly allowlisted mathematical tasks run on trusted nodes. Zero
-                arbitrary shell commands or untrusted remote scripts.
-              </p>
-            </div>
-          </div>
+          <ol className="mt-10 border-t border-line">
+            {STEPS.map(({ title, text }, i) => (
+              <li key={title} className="grid grid-cols-[2.5rem_1fr] gap-x-4 border-b border-line py-4">
+                <span className="pt-0.5 font-mono text-xs text-muted">{String(i + 1).padStart(2, '0')}</span>
+                <div>
+                  <p className="text-sm font-medium text-fg">{title}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
         </div>
+        <p className="hidden max-w-lg text-xs leading-relaxed text-muted lg:block">
+          Workers run only LendR’s predefined, verifiable workloads. No arbitrary code is ever executed on a member’s machine.
+        </p>
+      </section>
 
-        <Card className="border-slate-800/90">
-          <CardHeader>
-            <CardTitle className="text-lg">
-              {mode === 'login' ? 'Sign in to LendR' : 'Create your LendR account'}
-            </CardTitle>
-            <CardDescription>
-              {mode === 'login'
-                ? 'Access your compute nodes, jobs, and LP ledger.'
-                : 'Register an account (password minimum 8 characters).'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-300" htmlFor="auth-email">
-                  Email
-                </label>
-                <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-500" />
-                  <input
-                    id="auth-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@lendr.dev"
-                    className="h-10 w-full rounded-xl border border-slate-800 bg-slate-950/70 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <label className="text-xs font-medium text-slate-300" htmlFor="auth-password">
-                  Password
-                </label>
-                <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-slate-500" />
-                  <input
-                    id="auth-password"
-                    type="password"
-                    required
-                    minLength={8}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="h-10 w-full rounded-xl border border-slate-800 bg-slate-950/70 pl-9 pr-3 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {error && (
-                <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-                  {error}
-                </div>
-              )}
-
-              <Button type="submit" className="w-full" disabled={loading}>
-                <span>
-                  {loading
-                    ? 'Authenticating...'
-                    : mode === 'login'
-                      ? 'Sign In'
-                      : 'Create Account'}
-                </span>
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </form>
-
-            <div className="mt-4 flex items-center justify-between border-t border-slate-800/80 pt-4 text-xs text-slate-400">
-              <span>
-                {mode === 'login' ? 'New to LendR?' : 'Already have an account?'}
-              </span>
+      <section className="flex flex-1 items-center justify-center px-6 py-10">
+        <div className="w-full max-w-sm">
+          <div className="mb-6 flex rounded-md border border-line bg-panel p-1 text-sm">
+            {(['register', 'login'] as const).map((m) => (
               <button
+                key={m}
                 type="button"
-                onClick={() => {
-                  setError(null);
-                  setMode(mode === 'login' ? 'register' : 'login');
-                }}
-                className="font-medium text-blue-400 hover:text-blue-300"
+                onClick={() => switchMode(m)}
+                className={cn('flex-1 rounded py-1.5 transition-colors', mode === m ? 'bg-card text-fg' : 'text-muted hover:text-fg')}
               >
-                {mode === 'login' ? 'Create account' : 'Sign in instead'}
+                {m === 'register' ? 'Create account' : 'Sign in'}
               </button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+            ))}
+          </div>
+          <h2 className="text-lg font-semibold">{mode === 'register' ? 'Create your LendR account' : 'Welcome back'}</h2>
+          <p className="mt-1 text-sm text-muted">
+            {mode === 'register' ? 'Accounts start at 0 credits. Contribute capacity to earn your first 1,000 and unlock borrowing.' : 'Sign in to manage your machines, jobs and credits.'}
+          </p>
+          <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
+            {mode === 'register' && (
+              <Field label="Full name" error={errors.full_name} htmlFor="full_name">
+                <input id="full_name" className="input" autoComplete="name" value={form.full_name} onChange={set('full_name')} />
+              </Field>
+            )}
+            <Field label="Email" error={errors.email} htmlFor="email">
+              <input id="email" className="input" type="email" autoComplete="email" value={form.email} onChange={set('email')} />
+            </Field>
+            <Field label="Password" error={errors.password} hint={mode === 'register' ? 'At least 8 characters, with a letter and a number.' : undefined} htmlFor="password">
+              <input id="password" className="input" type="password" autoComplete={mode === 'register' ? 'new-password' : 'current-password'} value={form.password} onChange={set('password')} />
+            </Field>
+            {mode === 'register' && (
+              <Field label="Confirm password" error={errors.confirm} htmlFor="confirm">
+                <input id="confirm" className="input" type="password" autoComplete="new-password" value={form.confirm} onChange={set('confirm')} />
+              </Field>
+            )}
+            {error && <Alert tone="error">{error}</Alert>}
+            <Button type="submit" className="w-full" loading={busy}>
+              {mode === 'register' ? 'Create account' : 'Sign in'} <ArrowRight className="h-4 w-4" />
+            </Button>
+          </form>
+        </div>
+      </section>
     </div>
   );
 }
-

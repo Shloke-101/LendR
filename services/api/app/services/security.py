@@ -110,3 +110,31 @@ async def get_current_user(
         )
     return user
 
+
+
+def make_connect_key(node_id: str, raw_token: str) -> str:
+    """The key a user pastes into the worker: '<machine id>.<secret>'."""
+    return f"{node_id}.{raw_token}"
+
+
+def parse_connect_key(key: str | None) -> tuple[str, str] | None:
+    if not key or "." not in key:
+        return None
+    node_id, _, token = key.strip().partition(".")
+    if len(node_id) != 36 or not token:
+        return None
+    return node_id, token
+
+
+async def authenticate_worker_key(db: AsyncSession, key: str | None):
+    """Return the Node for a valid connect key, else None."""
+    from app.models.node import Node
+
+    parsed = parse_connect_key(key)
+    if parsed is None:
+        return None
+    node_id, token = parsed
+    node = (await db.execute(select(Node).where(Node.id == node_id))).scalar_one_or_none()
+    if node is None or not verify_node_token(token, node.credential_hash):
+        return None
+    return node

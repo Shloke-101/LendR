@@ -48,68 +48,63 @@ def compute_batch_norm_sq(offset: int, length: int, seed: int) -> int:
     return total
 
 
-def split_lp_cost(lp_cost: int, task_count: int) -> list[int]:
-    """Split a borrower's LP payment across tasks so the shares sum exactly to lp_cost."""
+def split_cost(total: int, task_count: int) -> list[int]:
+    """Split a borrower's payment across tasks so the shares sum exactly to ``total``."""
     if task_count <= 0:
         return []
-    base, rem = divmod(max(0, lp_cost), task_count)
+    base, rem = divmod(max(0, total), task_count)
     return [base + (1 if idx < rem else 0) for idx in range(task_count)]
 
 
+WORKLOADS: list[dict[str, Any]] = [
+    {
+        "workload_type": "parallel_sum_squares",
+        "title": "Mathematical computation",
+        "description": (
+            "Sum of squares over an integer range, split into chunks. Every chunk is "
+            "checked exactly against the closed-form formula."
+        ),
+        "default_params": {"start": 1, "end": 2000000, "chunks": 4},
+        "verification_method": "Exact: every chunk checked with a closed-form formula",
+    },
+    {
+        "workload_type": "cpu_benchmark",
+        "title": "CPU benchmark",
+        "description": (
+            "Repeated SHA-256 hashing. Returns a reproducible digest and the measured "
+            "throughput of the machines that ran it."
+        ),
+        "default_params": {"iterations": 200000, "chunks": 4},
+        "verification_method": "Spot check: the coordinator recomputes one random chunk",
+    },
+    {
+        "workload_type": "batch_numerical",
+        "title": "Batch vector calculation",
+        "description": (
+            "Squared L2 norm of a large seeded integer vector, computed in slices."
+        ),
+        "default_params": {"vector_size": 200000, "chunks": 4, "seed": 42},
+        "verification_method": "Spot check: the coordinator recomputes one random chunk",
+    },
+]
+
+
 def get_marketplace_catalog() -> list[dict[str, Any]]:
-    """Return predefined, strictly allowlisted workloads."""
-    reward = get_settings().demo_lp_reward_per_task
+    """Predefined, allowlisted workloads with their real price."""
+    per_task = get_settings().borrow_credits_per_task
     return [
         {
-            "workload_type": "parallel_sum_squares",
-            "title": "Parallel Number Computation",
-            "description": (
-                "Splits a contiguous integer range [start, end] into independent chunks, "
-                "computes partial sums of squares across worker nodes, and verifies the "
-                "aggregated result against the closed-form formula."
-            ),
-            "estimated_lp_cost": 40,
-            "demo_lp_reward_per_task": reward,
-            "default_params": {"start": 1, "end": 1000000, "chunks": 4},
-            "verification_method": "Exact closed-form identity S(b) - S(a-1)",
-        },
-        {
-            "workload_type": "cpu_benchmark",
-            "title": "CPU Benchmark",
-            "description": (
-                "Executes deterministic SHA-256 and integer hashing iterations across workers "
-                "to measure real node throughput and return reproducible digests."
-            ),
-            "estimated_lp_cost": 30,
-            "demo_lp_reward_per_task": reward,
-            "default_params": {"iterations": 200000, "chunks": 4},
-            "verification_method": "Coordinator recomputes a random chunk (spot check)",
-        },
-        {
-            "workload_type": "batch_numerical",
-            "title": "Batch Numerical Computation",
-            "description": (
-                "Evaluates deterministic squared L2 norm batches over seeded integer vectors "
-                "distributed across connected workers."
-            ),
-            "estimated_lp_cost": 35,
-            "demo_lp_reward_per_task": reward,
-            "default_params": {"vector_size": 100000, "chunks": 4, "seed": 42},
-            "verification_method": "Coordinator recomputes a random chunk (spot check)",
-        },
+            **w,
+            "credits_per_task": per_task,
+            "default_cost": per_task * int(w["default_params"]["chunks"]),
+        }
+        for w in WORKLOADS
     ]
 
 
-def estimate_job_lp_cost(workload_type: str, chunks: int, execution_mode: str) -> int:
-    """Calculate LP cost for borrowing workloads; platform_earn/demo_borrow cost 0 LP."""
-    if execution_mode != "peer_borrow":
-        return 0
-    base_per_chunk = {
-        "parallel_sum_squares": 10,
-        "cpu_benchmark": 8,
-        "batch_numerical": 9,
-    }.get(workload_type, 10)
-    return base_per_chunk * chunks
+def job_cost(task_count: int) -> int:
+    """Credits a borrower pays for a job: a flat, configurable price per task."""
+    return get_settings().borrow_credits_per_task * task_count
 
 
 def build_task_payloads(workload_type: str, raw_params: dict[str, Any]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -232,7 +227,7 @@ def verify_and_aggregate_job(
     cpu_benchmark and batch_numerical have no closed form, so the coordinator
     recomputes one randomly chosen chunk (spot check). A worker cannot know which
     chunk will be checked, so returning fabricated output is caught with
-    probability >= 1/chunks per job and fails the whole job (no LP is paid).
+    probability >= 1/chunks per job and fails the whole job (nobody is paid and the borrower is refunded).
     """
     if spot_check_index is None and task_records:
         spot_check_index = random.randrange(len(task_records))

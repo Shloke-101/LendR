@@ -1,0 +1,96 @@
+# Production stack for a single server with a public domain.
+#
+#   cp .env.production.example .env      # then fill in every value
+#   docker compose -f docker-compose.prod.yml up -d --build
+#
+# Only Caddy is exposed to the internet (ports 80/443). It obtains and renews a
+# Let's Encrypt certificate for $DOMAIN automatically and forwards to nginx (web),
+# which serves the dashboard and proxies /api and /ws to the API. PostgreSQL, Redis
+# and the API are reachable only on the internal Docker network.
+#
+# Members run the worker on their OWN computers (downloaded from
+# https://$DOMAIN/downloads/lendr-worker.zip), so no worker runs here by default.
+name: lendr-prod
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lendr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-lendr}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lendr} -d ${POSTGRES_DB:-lendr}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./services/api
+    restart: unless-stopped
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lendr}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-lendr}
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
+      NODE_TOKEN_PEPPER: ${NODE_TOKEN_PEPPER:?Set NODE_TOKEN_PEPPER in .env}
+      CORS_ORIGINS: https://${DOMAIN:?Set DOMAIN in .env}
+      RATE_LIMIT_REQUESTS_PER_MINUTE: ${RATE_LIMIT_REQUESTS_PER_MINUTE:-600}
+      BORROW_UNLOCK_THRESHOLD: ${BORROW_UNLOCK_THRESHOLD:-1000}
+      PLATFORM_REWARD_PER_TASK: ${PLATFORM_REWARD_PER_TASK:-50}
+      BORROW_CREDITS_PER_TASK: ${BORROW_CREDITS_PER_TASK:-10}
+      PLATFORM_TASKS_ENABLED: ${PLATFORM_TASKS_ENABLED:-true}
+      PLATFORM_TASK_INTERVAL_SECONDS: ${PLATFORM_TASK_INTERVAL_SECONDS:-5}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Set ACME_EMAIL in .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:

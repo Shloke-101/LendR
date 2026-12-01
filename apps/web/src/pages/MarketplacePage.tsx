@@ -1,113 +1,124 @@
 import { useState } from 'react';
-import { CheckCircle2, Cpu, Play, Shield } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { createJob, type MarketplaceWorkload } from '@/lib/api';
-import { useAppStore } from '@/store/useAppStore';
+import { Link, useNavigate } from 'react-router-dom';
+import { Lock, Store } from 'lucide-react';
+import { Alert, Badge, Card, EmptyState, ErrorState, LoadingBlock, PageHeader } from '@/components/ui';
+import { useApi } from '@/hooks/useApi';
+import { endpoints } from '@/lib/api';
+import { ago, bytes } from '@/lib/format';
+import { useSession } from '@/lib/store';
+import { cn } from '@/lib/utils';
+
+const CORE_OPTIONS = [0, 2, 4, 8, 16];
+const RAM_OPTIONS = [0, 2, 4, 8, 16, 32];
 
 export function MarketplacePage() {
-  const { workloads, dashboard, refreshAll, setActiveSection } = useAppStore();
-  const [busyType, setBusyType] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-
-  const handleLaunch = async (w: MarketplaceWorkload, mode: 'platform_earn' | 'peer_borrow') => {
-    setBusyType(w.workload_type);
-    setMessage(null);
-    try {
-      const job = await createJob({
-        workload_type: w.workload_type,
-        execution_mode: mode,
-        input_params: w.default_params,
-      });
-      await refreshAll();
-      setMessage(`Submitted ${w.title} (Job ${job.id.slice(0, 8)})`);
-    } catch (err: unknown) {
-      const detail =
-        (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail ||
-        'Submission failed.';
-      setMessage(detail);
-    } finally {
-      setBusyType(null);
-    }
-  };
+  const navigate = useNavigate();
+  const profile = useSession((s) => s.profile);
+  const [minCores, setMinCores] = useState(0);
+  const [minRam, setMinRam] = useState(0);
+  const [gpu, setGpu] = useState(false);
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const filtersKey = `${minCores}-${minRam}-${gpu}-${availableOnly}`;
+  const { data, error, loading, reload } = useApi(
+    () => endpoints.market({ min_cores: minCores || undefined, min_ram_gb: minRam || undefined, gpu: gpu || undefined, available_only: availableOnly || undefined }),
+    [filtersKey],
+  );
+  const filtering = minCores > 0 || minRam > 0 || gpu || availableOnly;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white">Marketplace</h1>
-          <p className="text-sm text-slate-400">
-            Predefined, mathematically verifiable workloads safe for trusted compute pools.
-          </p>
-        </div>
-        <Button variant="secondary" size="sm" onClick={() => setActiveSection('jobs')}>
-          View Job Queue
-        </Button>
-      </div>
+    <div>
+      <PageHeader
+        title="Compute Marketplace"
+        description="Machines other members are sharing right now. Offline machines are never listed, and owners stay anonymous."
+      />
 
-      {message && (
-        <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-2.5 text-xs text-blue-200">
-          {message}
-        </div>
+      {profile && !profile.borrow_unlocked && (
+        <Alert tone="info" className="mb-4">
+          <span className="inline-flex items-center gap-1.5"><Lock className="h-3.5 w-3.5" /> You can browse, but borrowing unlocks after you earn 1,000 credits.</span>{' '}
+          <Link to="/machines" className="underline">Share a machine</Link> to start earning.
+        </Alert>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-3">
-        {workloads.map((w) => (
-          <Card key={w.workload_type} className="flex flex-col justify-between">
-            <CardHeader>
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-500/15 text-blue-400">
-                  <Cpu className="h-4 w-4" />
-                </div>
-                <Badge tone="accent">+{w.demo_lp_reward_per_task} LP / task</Badge>
-              </div>
-              <CardTitle className="text-base">{w.title}</CardTitle>
-              <CardDescription className="leading-relaxed">{w.description}</CardDescription>
-            </CardHeader>
+      <Card className="mb-4 flex flex-wrap items-end gap-4 p-4">
+        <label className="min-w-[8rem]">
+          <span className="label">CPU threads</span>
+          <select className="input" value={minCores} onChange={(e) => setMinCores(Number(e.target.value))}>
+            {CORE_OPTIONS.map((c) => <option key={c} value={c}>{c === 0 ? 'Any' : `${c}+ threads`}</option>)}
+          </select>
+        </label>
+        <label className="min-w-[8rem]">
+          <span className="label">Available RAM</span>
+          <select className="input" value={minRam} onChange={(e) => setMinRam(Number(e.target.value))}>
+            {RAM_OPTIONS.map((r) => <option key={r} value={r}>{r === 0 ? 'Any' : `${r}+ GB`}</option>)}
+          </select>
+        </label>
+        <label className="flex h-10 items-center gap-2 text-sm text-muted">
+          <input type="checkbox" className="h-4 w-4 accent-accent" checked={gpu} onChange={(e) => setGpu(e.target.checked)} /> Has GPU
+        </label>
+        <label className="flex h-10 items-center gap-2 text-sm text-muted">
+          <input type="checkbox" className="h-4 w-4 accent-accent" checked={availableOnly} onChange={(e) => setAvailableOnly(e.target.checked)} /> Idle now
+        </label>
+        {filtering && (
+          <button className="h-10 text-sm text-accent hover:underline" onClick={() => { setMinCores(0); setMinRam(0); setGpu(false); setAvailableOnly(false); }}>
+            Clear filters
+          </button>
+        )}
+        <p className="ml-auto h-10 text-xs leading-10 text-muted">{data ? `${data.length} machine${data.length === 1 ? '' : 's'} listed` : ''}</p>
+      </Card>
 
-            <CardContent className="space-y-4">
-              <div className="space-y-1.5 rounded-xl border border-slate-800/80 bg-slate-900/50 p-3 text-xs">
-                <div className="flex items-center justify-between text-slate-400">
-                  <span>Peer Borrow Est. Cost</span>
-                  <span className="font-mono font-semibold text-slate-200">
-                    {w.estimated_lp_cost} LP
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 text-emerald-300">
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                  <span>{w.verification_method}</span>
-                </div>
-              </div>
-
-              <div className="flex flex-col gap-2">
-                <Button
-                  size="sm"
-                  disabled={busyType === w.workload_type}
-                  onClick={() => void handleLaunch(w, 'platform_earn')}
-                >
-                  <Play className="h-3.5 w-3.5" />
-                  <span>Run Platform Workload (Earn LP)</span>
-                </Button>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={!dashboard?.borrow_unlocked || busyType === w.workload_type}
-                  onClick={() => void handleLaunch(w, 'peer_borrow')}
-                >
-                  <Shield className="h-3.5 w-3.5" />
-                  <span>
-                    {dashboard?.borrow_unlocked
-                      ? `Peer Borrow (${w.estimated_lp_cost} LP)`
-                      : 'Peer Borrow (Unlocks at 1,000 LP)'}
-                  </span>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
+      <Card>
+        {loading ? (
+          <LoadingBlock label="Finding machines…" />
+        ) : error ? (
+          <ErrorState message={error} onRetry={reload} />
+        ) : !data?.length ? (
+          <EmptyState
+            icon={Store}
+            title={filtering ? 'No machines match these filters' : 'No machines are being shared right now'}
+            description={filtering ? 'Try loosening the filters.' : 'When another member connects a machine and turns on sharing, it appears here automatically.'}
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="border-b border-line">
+                <tr>
+                  <th className="th">Machine</th>
+                  <th className="th">CPU</th>
+                  <th className="th text-right">Threads</th>
+                  <th className="th text-right">RAM free / total</th>
+                  <th className="th">GPU</th>
+                  <th className="th">Status</th>
+                  <th className="th text-right">Est. cost</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {data.map((m) => (
+                  <tr key={m.id} onClick={() => navigate(`/marketplace/${m.id}`)} className="cursor-pointer hover:bg-panel/60">
+                    <td className="td">
+                      <Link to={`/marketplace/${m.id}`} className="font-mono text-sm text-fg hover:text-accent" onClick={(e) => e.stopPropagation()}>{m.public_id}</Link>
+                      <p className="text-xs text-muted">{m.operating_system}</p>
+                    </td>
+                    <td className="td max-w-[16rem] truncate text-muted" title={m.cpu_model}>{m.cpu_model}</td>
+                    <td className="td text-right tabular-nums">{m.available_cores}<span className="text-muted"> / {m.cpu_cores}</span></td>
+                    <td className="td text-right tabular-nums">{bytes(m.available_ram)}<span className="text-muted"> / {bytes(m.total_ram)}</span></td>
+                    <td className="td text-muted">{m.gpu_available ? <span title={m.gpu_info ?? ''}>Yes</span> : '—'}</td>
+                    <td className="td">
+                      <div className="flex items-center gap-2">
+                        <Badge tone={m.available_now ? 'success' : 'warning'} dot>{m.available_now ? 'Idle' : 'Busy'}</Badge>
+                        <span className="text-xs text-muted">{ago(m.last_heartbeat)}</span>
+                      </div>
+                    </td>
+                    <td className={cn('td text-right tabular-nums')}>{m.credits_per_task}<span className="text-xs text-muted"> credits/task</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      <p className="mt-3 text-xs text-muted">
+        “Threads” free is estimated from the machine’s live CPU usage. Pricing is a flat rate per task, paid to the machine’s owner only after the result is verified.
+      </p>
     </div>
   );
 }
-

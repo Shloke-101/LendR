@@ -18,10 +18,7 @@ class UserSettings(Base):
     )
     max_cpu_percent: Mapped[int] = mapped_column(Integer, default=80, nullable=False)
     max_ram_percent: Mapped[int] = mapped_column(Integer, default=90, nullable=False)
-    idle_only_mode: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
-    start_automatically: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     battery_restrictions: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
-    temperature_restrictions: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )

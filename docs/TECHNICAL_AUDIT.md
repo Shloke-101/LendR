@@ -2,7 +2,7 @@
 
 _Audit date: 2026-12-01 · Baseline commit `f7a4355` · Baseline test run: API 14 passed, worker 4 passed, web 2 passed._
 
-This document records the state of the repository **before** the LendR 2.0 repair work. Each finding lists severity, location and the fix applied (see `docs/IMPLEMENTATION_REPORT.md` for verification).
+This document records the state of the repository **before** the LendR 2.0 repair work. Each finding lists severity, location and the fix applied (see `docs/MVP_IMPLEMENTATION_REPORT.md` for what was fixed and verified).
 
 Severity: **P0** = money/correctness, **P1** = reliability/security, **P2** = usability, **P3** = polish.
 

@@ -1,22 +1,19 @@
-"""Configuration for the LendR worker agent."""
+"""Configuration for the LendR worker agent (LENDR_* environment variables)."""
 
 from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_ROOT_ENV = Path(__file__).resolve().parents[2] / ".env"
+_HERE = Path(__file__).resolve()
+# Repository-root .env when running from a checkout; absent inside containers.
+_ROOT_ENV = _HERE.parents[2] / ".env" if len(_HERE.parents) > 2 else Path(".env")
 
 
 class WorkerSettings(BaseSettings):
     api_url: str = "http://localhost:8000"
-    ws_url: str = "ws://localhost:8000"
-    worker_name: str = "local-worker-1"
-    max_cpu_percent: int = 80
+    ws_url: str = ""  # derived from api_url when empty
+    max_cpu_percent: int = 90
     max_ram_percent: int = 90
-    heartbeat_interval_seconds: int = 5
-
-    @property
-    def heartbeat_interval(self) -> int:
-        return self.heartbeat_interval_seconds
 
     model_config = SettingsConfigDict(
         env_prefix="LENDR_",
@@ -24,4 +21,3 @@ class WorkerSettings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
     )
-

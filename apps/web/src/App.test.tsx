@@ -1,99 +1,108 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from './App';
-import * as api from './lib/api';
-import { useAppStore } from './store/useAppStore';
+import { ContributionJourney, MachineBadges } from './components/domain';
+import { endpoints, type CreditSummary } from './lib/api';
+import { useSession } from './lib/store';
+import { validateRegistration } from './pages/AuthPage';
 
-describe('LendR App', () => {
+const summary = (over: Partial<CreditSummary> = {}): CreditSummary => ({
+  available: 650,
+  reserved: 0,
+  lifetime_earned: 650,
+  lifetime_spent: 0,
+  unlock_threshold: 1000,
+  remaining_to_unlock: 350,
+  progress_percent: 65,
+  borrow_unlocked: false,
+  borrow_unlocked_at: null,
+  platform_reward_per_task: 50,
+  borrow_credits_per_task: 10,
+  ...over,
+});
+
+describe('LendR web', () => {
   beforeEach(() => {
     localStorage.clear();
-    useAppStore.setState({
-      token: null,
-      user: null,
-      activeSection: 'overview',
-      dashboard: null,
-      myNodes: [],
-      networkNodes: [],
-      jobs: [],
-      workloads: [],
-      pointsBalance: null,
-      pointsHistory: [],
-      settings: null,
-    });
+    vi.restoreAllMocks();
+    useSession.setState({ token: null, profile: null, restoring: false });
+    vi.spyOn(endpoints, 'health').mockResolvedValue({ status: 'ok', dependencies: { postgres: { status: 'ok' }, redis: { status: 'ok' } } });
   });
 
-  it('renders authentication view when signed out', () => {
-    vi.spyOn(api, 'fetchHealth').mockResolvedValue({
-      status: 'ok',
-      service: 'lendr-api',
-      environment: 'development',
-      timestamp: '2026-11-28T00:00:00Z',
-      dependencies: { postgres: { status: 'ok' }, redis: { status: 'ok' } },
-    });
-
+  it('shows the concept and registration form when signed out', () => {
     render(<App />);
-    expect(screen.getByText('Sign in to LendR')).toBeInTheDocument();
+    expect(screen.getByText(/shared between peers/)).toBeInTheDocument();
+    expect(screen.getByText('Create your LendR account')).toBeInTheDocument();
+    expect(screen.getByLabelText('Confirm password')).toBeInTheDocument();
   });
 
-  it('renders authenticated dashboard, points, and navigation sections', async () => {
-    localStorage.setItem('lendr_token', 'test-jwt');
-    vi.spyOn(api, 'fetchHealth').mockResolvedValue({
-      status: 'ok',
-      service: 'lendr-api',
-      environment: 'development',
-      timestamp: '2026-11-28T00:00:00Z',
-      dependencies: { postgres: { status: 'ok' }, redis: { status: 'ok' } },
-    });
-    vi.spyOn(api, 'fetchMe').mockResolvedValue({
-      id: 'user-1',
-      email: 'alice@lendr.dev',
-      created_at: '2026-11-28T00:00:00Z',
-    });
-    vi.spyOn(api, 'fetchDashboardSummary').mockResolvedValue({
-      spendable_balance: 120,
-      lifetime_earned: 120,
-      lifetime_spent: 0,
-      reserved_balance: 0,
-      borrow_unlocked: false,
-      borrow_unlock_threshold: 1000,
-      connected_devices: 1,
-      total_devices: 1,
-      total_compute_tasks: 12,
-      active_jobs: 0,
-      completed_jobs: 3,
-      demo_reward_rate_per_task: 10,
-      activity_series: [],
-      recent_activity: [],
-    });
-    vi.spyOn(api, 'fetchMyNodes').mockResolvedValue([]);
-    vi.spyOn(api, 'fetchNetworkNodes').mockResolvedValue([]);
-    vi.spyOn(api, 'fetchJobs').mockResolvedValue([]);
-    vi.spyOn(api, 'fetchMarketplaceWorkloads').mockResolvedValue([]);
-    vi.spyOn(api, 'fetchPointsBalance').mockResolvedValue({
-      spendable_balance: 120,
-      lifetime_earned: 120,
-      lifetime_spent: 0,
-      reserved_balance: 0,
-      borrow_unlocked: false,
-      borrow_unlock_threshold: 1000,
-      progress_percent: 12,
-    });
-    vi.spyOn(api, 'fetchPointsHistory').mockResolvedValue([]);
-    vi.spyOn(api, 'fetchSettings').mockResolvedValue({
-      max_cpu_percent: 80,
-      max_ram_percent: 70,
-      idle_only_mode: false,
-      start_automatically: false,
-      battery_restrictions: true,
-      temperature_restrictions: true,
-    });
-
+  it('validates registration before calling the API', async () => {
+    const register = vi.spyOn(endpoints, 'register');
     render(<App />);
+    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Ada Lovelace' } });
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } });
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Password123' } });
+    fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Password124' } });
+    fireEvent.submit(screen.getByLabelText('Full name').closest('form')!);
+    expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument();
+    expect(register).not.toHaveBeenCalled();
+  });
 
-    expect(await screen.findByText('Network Online')).toBeInTheDocument();
-    expect((await screen.findAllByText('120 LP')).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('alice@lendr.dev')).toBeInTheDocument();
-    expect(screen.getByText('My Compute')).toBeInTheDocument();
-    expect(screen.getByText('Marketplace')).toBeInTheDocument();
+  it('registration validator rules', () => {
+    expect(validateRegistration({ full_name: 'A', email: 'x', password: 'short', confirm: 'nope' })).toEqual({
+      full_name: 'Enter your full name.',
+      email: 'Enter a valid email address.',
+      password: 'Use at least 8 characters.',
+      confirm: 'Passwords do not match.',
+    });
+    expect(validateRegistration({ full_name: 'Ada L', email: 'a@b.co', password: 'Password1', confirm: 'Password1' })).toEqual({});
+  });
+
+  it('shows contribution progress until 1,000 credits, then the unlocked state', () => {
+    const { rerender } = render(<MemoryRouter><ContributionJourney summary={summary()} /></MemoryRouter>);
+    expect(screen.getByText('Your contribution journey')).toBeInTheDocument();
+    expect(screen.getByText('65% complete')).toBeInTheDocument();
+    expect(screen.getByText('350 credits remaining')).toBeInTheDocument();
+    rerender(<MemoryRouter><ContributionJourney summary={summary({ borrow_unlocked: true, lifetime_earned: 1200, available: 100 })} /></MemoryRouter>);
+    expect(screen.getByText('Borrowing unlocked')).toBeInTheDocument();
+  });
+
+  it('labels machine states from real connection data', () => {
+    const { rerender } = render(<MachineBadges machine={{ connected: false, status: 'offline', is_sharing: false, ever_connected: false }} />);
+    expect(screen.getByText('Waiting for worker')).toBeInTheDocument();
+    rerender(<MachineBadges machine={{ connected: true, status: 'busy', is_sharing: true, ever_connected: true }} />);
+    expect(screen.getByText('Online')).toBeInTheDocument();
+    expect(screen.getByText('Busy')).toBeInTheDocument();
+    expect(screen.getByText('Sharing')).toBeInTheDocument();
+    rerender(<MachineBadges machine={{ connected: false, status: 'offline', is_sharing: true, ever_connected: true }} />);
+    expect(screen.getByText('Offline')).toBeInTheDocument();
+  });
+
+  it('renders the signed-in overview from API data', async () => {
+    localStorage.setItem('lendr_token', 't');
+    useSession.setState({
+      token: 't',
+      restoring: false,
+      profile: {
+        id: 'u1', full_name: 'Ada Lovelace', email: 'ada@example.com', created_at: '2026-12-01T00:00:00Z',
+        borrow_unlocked: false, borrow_unlocked_at: null, available_credits: 650, reserved_credits: 0,
+        lifetime_earned: 650, lifetime_spent: 0, unlock_threshold: 1000,
+      },
+    });
+    vi.spyOn(endpoints, 'me').mockResolvedValue(useSession.getState().profile!);
+    vi.spyOn(endpoints, 'credits').mockResolvedValue(summary());
+    vi.spyOn(endpoints, 'machines').mockResolvedValue([]);
+    vi.spyOn(endpoints, 'daily').mockResolvedValue([]);
+    vi.spyOn(endpoints, 'notifications').mockResolvedValue([]);
+    vi.spyOn(endpoints, 'network').mockResolvedValue({
+      connected_machines: 0, sharing_machines: 0, available_machines: 0, available_cores: 0, available_ram: 0,
+      active_tasks: 0, active_jobs: 0, completed_jobs_24h: 0, total_users: 1, recent_completed: [],
+    });
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('Credit balance')).toBeInTheDocument());
+    expect(await screen.findByText('No machines yet')).toBeInTheDocument();
+    expect(screen.getByText('No completed jobs yet')).toBeInTheDocument();
+    expect(screen.getAllByText('Compute Marketplace').length).toBeGreaterThan(0);
   });
 });

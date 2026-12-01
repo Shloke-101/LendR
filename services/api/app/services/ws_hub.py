@@ -14,16 +14,16 @@ class ConnectionHub:
         self._worker_sockets: dict[str, WebSocket] = {}
         self._ui_sockets: dict[str, set[WebSocket]] = defaultdict(set)
         self._lock = asyncio.Lock()
+        self._closing: set[asyncio.Task] = set()
 
     async def register_worker(self, node_id: str, websocket: WebSocket) -> None:
         async with self._lock:
             previous = self._worker_sockets.get(node_id)
             self._worker_sockets[node_id] = websocket
         if previous is not None and previous is not websocket:
-            try:
-                await previous.close(code=4000)
-            except Exception:
-                pass
+            task = asyncio.create_task(self._close_quietly(previous, 4000))
+            self._closing.add(task)
+            task.add_done_callback(self._closing.discard)
 
     def is_worker_connected_sync(self, node_id: str) -> bool:
         return node_id in self._worker_sockets
@@ -33,6 +33,24 @@ class ConnectionHub:
             current = self._worker_sockets.get(node_id)
             if current is not None and (websocket is None or current is websocket):
                 self._worker_sockets.pop(node_id, None)
+
+    async def disconnect_worker(self, node_id: str) -> None:
+        """Close a worker's socket (key rotated or machine removed)."""
+        async with self._lock:
+            ws = self._worker_sockets.pop(node_id, None)
+        if ws is not None:
+            # Close in the background: an unresponsive (frozen or partitioned) peer must
+            # never stall the caller, e.g. the scheduler's stale-machine sweep.
+            task = asyncio.create_task(self._close_quietly(ws, 4001))
+            self._closing.add(task)
+            task.add_done_callback(self._closing.discard)
+
+    @staticmethod
+    async def _close_quietly(ws: WebSocket, code: int) -> None:
+        try:
+            await asyncio.wait_for(ws.close(code=code), timeout=5)
+        except Exception:
+            pass
 
     async def get_connected_worker_ids(self) -> list[str]:
         async with self._lock:

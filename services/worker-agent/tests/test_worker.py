@@ -12,7 +12,8 @@ from hardware import check_resource_limits, collect_hardware_snapshot
 
 def test_hardware_detection_snapshot():
     snap = collect_hardware_snapshot("test-device")
-    assert snap.device_name == "test-device"
+    payload = snap.to_connect_payload()
+    assert set(payload) >= {"operating_system", "cpu_model", "cpu_cores", "total_ram"}
     assert snap.cpu_cores >= 1
     assert snap.total_ram > 0
     assert snap.available_ram >= 0
@@ -46,11 +47,9 @@ def test_execute_supported_workloads_and_reject_arbitrary():
 async def test_worker_reconnects_after_connection_failure():
     client = WorkerCommunicationClient(
         api_url="http://127.0.0.1:9999",
-        ws_url="ws://127.0.0.1:9999",
-        worker_name="reconnect-test",
+        connect_key="00000000-0000-0000-0000-000000000000.secret",
     )
-    client.node_id = "node-1"
-    client.node_token = "tok-1"
+    assert client.ws_url == "ws://127.0.0.1:9999"
 
     attempts = {"count": 0}
 

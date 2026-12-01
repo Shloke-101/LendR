@@ -1,4 +1,11 @@
-"""CLI entrypoint for the LendR Python worker agent."""
+"""LendR worker agent.
+
+Usage:
+    python main.py --key <connect key from My Machines> [--api-url http://localhost:8000]
+
+The worker only runs LendR's allowlisted computational tasks. It never executes
+arbitrary code or shell commands sent over the network.
+"""
 
 import argparse
 import asyncio
@@ -9,52 +16,42 @@ from agent import run_worker_agent
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="LendR Distributed Compute Worker Agent")
+    parser = argparse.ArgumentParser(description="LendR worker agent")
     parser.add_argument(
-        "--email",
-        default=os.getenv("LENDR_EMAIL", "worker@lendr.dev"),
-        help="Account email to authenticate the worker node",
+        "--key",
+        default=os.getenv("LENDR_CONNECT_KEY", ""),
+        help="Connect key shown when you add a machine in My Machines (or LENDR_CONNECT_KEY)",
     )
-    parser.add_argument(
-        "--password",
-        default=os.getenv("LENDR_PASSWORD", "LendrDemo123!"),
-        help="Account password (auto-registers in dev if user does not exist)",
-    )
-    parser.add_argument("--worker-name", default=None, help="Device name shown in dashboard")
-    parser.add_argument("--api-url", default=None, help="Coordinator HTTP base URL")
-    parser.add_argument("--ws-url", default=None, help="Coordinator WebSocket base URL")
-    parser.add_argument(
-        "--max-cpu", type=int, default=None,
-        help="Max CPU percent guardrail (overrides dashboard Settings when given)",
-    )
-    parser.add_argument(
-        "--max-ram", type=int, default=None,
-        help="Max RAM percent guardrail (overrides dashboard Settings when given)",
-    )
-    parser.add_argument("--heartbeat", type=int, default=None, help="Heartbeat interval seconds")
+    parser.add_argument("--api-url", default=None, help="Coordinator URL (default LENDR_API_URL)")
+    parser.add_argument("--ws-url", default=None, help="WebSocket URL (default derived from --api-url)")
+    parser.add_argument("--max-cpu", type=int, default=None, help="Override max CPU %% before declining tasks")
+    parser.add_argument("--max-ram", type=int, default=None, help="Override max RAM %% before declining tasks")
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
+    if not args.key.strip():
+        print(
+            "[LendR] No connect key. In the dashboard open My Machines -> Add machine, "
+            "copy the key, then run:  python main.py --key <key>\n"
+            "        (Docker: set LENDR_CONNECT_KEY in .env and run `docker compose up -d worker`.)",
+            flush=True,
+        )
+        return 0
     try:
-        asyncio.run(
+        return asyncio.run(
             run_worker_agent(
-                email=args.email,
-                password=args.password,
-                worker_name=args.worker_name,
+                connect_key=args.key,
                 api_url=args.api_url,
                 ws_url=args.ws_url,
                 max_cpu_percent=args.max_cpu,
                 max_ram_percent=args.max_ram,
-                heartbeat_interval=args.heartbeat,
             )
         )
     except KeyboardInterrupt:
         return 0
-    return 0
 
 
 if __name__ == "__main__":
     sys.exit(main())
-

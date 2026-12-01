@@ -1,0 +1,12 @@
+# Used when the build context is the repository root (web image).
+.git
+**/node_modules
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/dist
+**/*.tsbuildinfo
+.env
+.env.*
+!.env.example
+!.env.production.example

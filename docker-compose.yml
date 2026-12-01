@@ -1,0 +1,84 @@
+# Full LendR stack:  docker compose up --build
+#   Dashboard  http://localhost:3000   (WEB_PORT)
+#   API        http://localhost:8000   (API_PORT, docs at /docs)
+#
+# The worker service needs a connect key from the dashboard (My Machines -> Add
+# machine). Put it in .env as LENDR_CONNECT_KEY and run `docker compose up -d worker`,
+# or run a one-off worker:  docker compose run --rm -e LENDR_CONNECT_KEY=<key> worker
+name: lendr
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-lendr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lendr_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-lendr}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lendr} -d ${POSTGRES_DB:-lendr}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./services/api
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-development}
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lendr}:${POSTGRES_PASSWORD:-lendr_dev_password}@postgres:5432/${POSTGRES_DB:-lendr}
+      REDIS_URL: redis://redis:6379/0
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-change-me-use-a-long-random-string}
+      NODE_TOKEN_PEPPER: ${NODE_TOKEN_PEPPER:-dev-only-change-node-pepper}
+      CORS_ORIGINS: http://localhost:${WEB_PORT:-3000}
+      BORROW_UNLOCK_THRESHOLD: ${BORROW_UNLOCK_THRESHOLD:-1000}
+      PLATFORM_REWARD_PER_TASK: ${PLATFORM_REWARD_PER_TASK:-50}
+      BORROW_CREDITS_PER_TASK: ${BORROW_CREDITS_PER_TASK:-10}
+      PLATFORM_TASKS_ENABLED: ${PLATFORM_TASKS_ENABLED:-true}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  worker:
+    build: ./services/worker-agent
+    # Exits with instructions until LENDR_CONNECT_KEY is set; restarts if it crashes.
+    restart: on-failure:3
+    environment:
+      LENDR_API_URL: http://api:8000
+      LENDR_CONNECT_KEY: ${LENDR_CONNECT_KEY:-}
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:

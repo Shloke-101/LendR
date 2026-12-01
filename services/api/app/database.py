@@ -32,12 +32,63 @@ AsyncSessionLocal = async_sessionmaker(
 _redis_client: Optional[Redis] = None
 
 
-async def init_db() -> None:
-    """Ensure all ORM tables exist in the configured database."""
-    import app.models  # noqa: F401
+def _schema_state(sync_conn) -> tuple[bool, int | None]:
+    """Return (has_any_lendr_tables, stored_schema_version)."""
+    from sqlalchemy import inspect
 
+    insp = inspect(sync_conn)
+    tables = set(insp.get_table_names())
+    if "lendr_schema" not in tables:
+        return bool(tables & {"users", "nodes", "jobs"}), None
+    row = sync_conn.execute(
+        text("SELECT version FROM lendr_schema WHERE key = 'schema'")
+    ).first()
+    return True, (int(row[0]) if row else None)
+
+
+def _drop_everything(sync_conn) -> None:
+    from sqlalchemy import MetaData
+
+    meta = MetaData()
+    meta.reflect(bind=sync_conn)
+    meta.drop_all(bind=sync_conn)
+
+
+async def init_db() -> None:
+    """Create the schema, detecting databases left by an older LendR version.
+
+    There is no migration tool in this MVP. If the stored schema version differs,
+    development databases are dropped and recreated (DB_RESET_ON_SCHEMA_CHANGE);
+    any other environment refuses to start rather than run against a wrong schema.
+    """
+    import logging
+
+    import app.models  # noqa: F401
+    from app.models.meta import SCHEMA_VERSION
+
+    log = logging.getLogger("lendr")
     async with engine.begin() as conn:
+        has_tables, version = await conn.run_sync(_schema_state)
+        if has_tables and version != SCHEMA_VERSION:
+            if settings.app_env == "development" and settings.db_reset_on_schema_change:
+                log.warning(
+                    "Database schema version %s != %s: dropping and recreating "
+                    "(development only).", version, SCHEMA_VERSION,
+                )
+                await conn.run_sync(_drop_everything)
+            else:
+                raise RuntimeError(
+                    f"Database schema version {version} does not match {SCHEMA_VERSION}. "
+                    "Recreate the database or migrate it manually."
+                )
         await conn.run_sync(Base.metadata.create_all)
+        await conn.execute(
+            text("DELETE FROM lendr_schema WHERE key = 'schema'")
+        )
+        await conn.execute(
+            text("INSERT INTO lendr_schema (key, version) VALUES ('schema', :v)"),
+            {"v": SCHEMA_VERSION},
+        )
 
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:

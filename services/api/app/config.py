@@ -6,7 +6,9 @@ from typing import List
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-_ROOT_ENV = Path(__file__).resolve().parents[3] / ".env"
+_HERE = Path(__file__).resolve()
+# Repository-root .env when running from a checkout; absent inside containers.
+_ROOT_ENV = _HERE.parents[3] / ".env" if len(_HERE.parents) > 3 else Path(".env")
 
 
 class Settings(BaseSettings):
@@ -26,11 +28,24 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+asyncpg://lendr:lendr_dev_password@localhost:5432/lendr"
     redis_url: str = "redis://localhost:6379/0"
+    # In development only: if the database was created by an older LendR schema,
+    # drop and recreate it on startup instead of refusing to start.
+    db_reset_on_schema_change: bool = True
 
-    demo_lp_reward_per_task: int = 10
-    borrow_unlock_threshold_lp: int = 1000
+    # ---- Credit economy (all values are whole credits) ----
+    # Lifetime credits a user must EARN before borrowing unlocks (permanent once reached).
+    borrow_unlock_threshold: int = 1000
+    # Credits paid to a machine owner for each verified network contribution task.
+    platform_reward_per_task: int = 50
+    # Credits a borrower pays per task (chunk) of a submitted job. Paid to the lender.
+    borrow_credits_per_task: int = 10
 
-    # Scheduler tuning
+    # ---- Network contribution tasks (platform-funded, bootstraps the economy) ----
+    platform_tasks_enabled: bool = True
+    platform_task_interval_seconds: int = 5
+    platform_task_span: int = 1_500_000
+
+    # ---- Scheduler tuning ----
     task_timeout_seconds: int = 120
     node_stale_seconds: int = 20
     max_task_retries: int = 3
@@ -52,4 +67,3 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """Return cached settings instance."""
     return Settings()
-

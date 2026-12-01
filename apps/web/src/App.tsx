@@ -1,50 +1,86 @@
-import { useEffect } from 'react';
-import { Sidebar } from '@/components/layout/Sidebar';
-import { Topbar } from '@/components/layout/Topbar';
+import { useEffect, useRef } from 'react';
+import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { AppLayout } from '@/components/layout/AppLayout';
+import { Button, Spinner, Toaster } from '@/components/ui';
 import { AuthPage } from '@/pages/AuthPage';
+import { CreditsPage } from '@/pages/CreditsPage';
+import { JobDetailPage } from '@/pages/JobDetailPage';
 import { JobsPage } from '@/pages/JobsPage';
+import { MachineDetailPage } from '@/pages/MachineDetailPage';
+import { MachinesPage } from '@/pages/MachinesPage';
+import { MarketMachinePage } from '@/pages/MarketMachinePage';
 import { MarketplacePage } from '@/pages/MarketplacePage';
-import { MyComputePage } from '@/pages/MyComputePage';
 import { OverviewPage } from '@/pages/OverviewPage';
-import { PointsPage } from '@/pages/PointsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
-import { useAppStore } from '@/store/useAppStore';
+import { toast, useSession } from '@/lib/store';
+
+function NotFound() {
+  return (
+    <div className="py-20 text-center">
+      <p className="text-sm text-muted">Page not found.</p>
+      <Link to="/" className="mt-4 inline-block"><Button variant="secondary" size="sm">Back to overview</Button></Link>
+    </div>
+  );
+}
+
+/** Celebrate the moment lifetime earnings cross the unlock threshold. */
+function useUnlockCelebration() {
+  const unlocked = useSession((s) => s.profile?.borrow_unlocked);
+  const previous = useRef<boolean | undefined>(undefined);
+  useEffect(() => {
+    if (previous.current === false && unlocked === true) {
+      toast.success('Borrowing unlocked! You earned 1,000 credits. You can now borrow compute from the network.');
+    }
+    if (unlocked !== undefined) previous.current = unlocked;
+  }, [unlocked]);
+}
 
 export function App() {
-  const { activeSection, token, user, refreshHealth, restoreSession, connectLiveUpdates } =
-    useAppStore();
+  const { token, profile, restoring, restore, connectLive, checkHealth } = useSession();
+  useUnlockCelebration();
 
   useEffect(() => {
-    void refreshHealth();
-    void restoreSession();
-  }, [refreshHealth, restoreSession]);
+    void restore();
+    void checkHealth();
+  }, [restore, checkHealth]);
 
   useEffect(() => {
-    if (!token || !user) return;
-    return connectLiveUpdates();
-  }, [token, user, connectLiveUpdates]);
+    if (!token || !profile) return;
+    return connectLive();
+    // Reconnect only when the signed-in user changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, profile?.id]);
 
-  if (!token || !user) {
-    return <AuthPage />;
+  if (restoring) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg">
+        <Spinner />
+      </div>
+    );
   }
 
   return (
-    <div className="flex min-h-screen bg-background text-slate-100">
-      <Sidebar />
-      <div className="flex min-w-0 flex-1 flex-col">
-        <Topbar />
-        <main className="flex-1 p-6 lg:p-8">
-          <div className="mx-auto max-w-6xl">
-            {activeSection === 'overview' && <OverviewPage />}
-            {activeSection === 'compute' && <MyComputePage />}
-            {activeSection === 'jobs' && <JobsPage />}
-            {activeSection === 'marketplace' && <MarketplacePage />}
-            {activeSection === 'points' && <PointsPage />}
-            {activeSection === 'settings' && <SettingsPage />}
-          </div>
-        </main>
-      </div>
-    </div>
+    <BrowserRouter>
+      {!token || !profile ? (
+        <AuthPage />
+      ) : (
+        <Routes>
+          <Route element={<AppLayout />}>
+            <Route index element={<OverviewPage />} />
+            <Route path="machines" element={<MachinesPage />} />
+            <Route path="machines/:id" element={<MachineDetailPage />} />
+            <Route path="marketplace" element={<MarketplacePage />} />
+            <Route path="marketplace/:id" element={<MarketMachinePage />} />
+            <Route path="jobs" element={<JobsPage />} />
+            <Route path="jobs/:id" element={<JobDetailPage />} />
+            <Route path="credits" element={<CreditsPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="*" element={<NotFound />} />
+          </Route>
+        </Routes>
+      )}
+      <Toaster />
+    </BrowserRouter>
   );
 }
 

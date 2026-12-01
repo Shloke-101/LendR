@@ -24,9 +24,8 @@ class HardwareSnapshot:
     ram_usage: float
     gpu_info: Optional[str] = None
 
-    def to_register_payload(self) -> dict:
+    def to_connect_payload(self) -> dict:
         return {
-            "device_name": self.device_name,
             "operating_system": self.operating_system,
             "cpu_model": self.cpu_model,
             "cpu_cores": self.cpu_cores,
@@ -37,10 +36,9 @@ class HardwareSnapshot:
             "gpu_info": self.gpu_info,
         }
 
-    def to_heartbeat_payload(self, node_id: str, current_workload: Optional[str] = None) -> dict:
+    def to_heartbeat_payload(self, current_workload: Optional[str] = None) -> dict:
         return {
             "type": "heartbeat",
-            "node_id": node_id,
             "available_ram": self.available_ram,
             "cpu_usage": self.cpu_usage,
             "ram_usage": self.ram_usage,
@@ -79,7 +77,7 @@ def detect_cpu_model() -> str:
 
 @lru_cache(maxsize=1)
 def detect_gpu_info_optional() -> Optional[str]:
-    """Informational-only GPU detection; GPU execution is not claimed in MVP."""
+    """GPU name, reported for discovery only. MVP tasks run on the CPU."""
     nvidia_smi = shutil.which("nvidia-smi")
     if not nvidia_smi:
         return None
@@ -89,7 +87,7 @@ def detect_gpu_info_optional() -> Optional[str]:
             timeout=2,
             text=True,
         ).strip()
-        return f"{out.splitlines()[0]} (info-only)" if out else None
+        return out.splitlines()[0].strip() if out else None
     except Exception:
         return None
 
