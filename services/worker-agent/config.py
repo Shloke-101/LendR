@@ -14,6 +14,17 @@ class WorkerSettings(BaseSettings):
     ws_url: str = ""  # derived from api_url when empty
     max_cpu_percent: int = 90
     max_ram_percent: int = 90
+    # How tools such as Blender and FFmpeg run: "auto" uses the LendR runner
+    # container when Docker and the image are available, otherwise the tool on this
+    # machine; "docker" requires the container; "native" never uses Docker.
+    sandbox: str = "auto"
+    runner_image: str = "lendr/runner:latest"
+    # Blender runs untrusted .blend files. Natively (outside the container) it is
+    # only offered when the owner opts in.
+    allow_native_blender: bool = False
+    blender_path: str = ""
+    ffmpeg_path: str = ""
+    work_dir: str = ""  # scratch space for task files (default: system temp)
 
     model_config = SettingsConfigDict(
         env_prefix="LENDR_",

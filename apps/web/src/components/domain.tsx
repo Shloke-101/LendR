@@ -1,10 +1,9 @@
-import { useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CheckCircle2, Lock } from 'lucide-react';
-import { Alert, Badge, Button, CopyBlock, Field, Progress } from '@/components/ui';
-import { endpoints, errorMessage, type CreditSummary, type JobStatus, type Machine, type TxType, type Workload, type WorkloadType } from '@/lib/api';
+import { Alert, Badge, Button, CopyBlock, Progress } from '@/components/ui';
+import type { CreditSummary, JobStatus, Machine, TxType } from '@/lib/api';
 import { credits } from '@/lib/format';
-import { toast, useSession } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 // ------------------------------------------------------------------ machine status
@@ -120,147 +119,6 @@ export function BorrowLocked({ summary }: { summary: CreditSummary | null }) {
       </Link>
     </div>
   );
-}
-
-// ------------------------------------------------------------------ submit job
-const PARAM_FIELDS: Record<WorkloadType, { key: string; label: string; min: number; max: number; hint?: string }[]> = {
-  parallel_sum_squares: [
-    { key: 'start', label: 'Range start', min: 0, max: 1_000_000_000 },
-    { key: 'end', label: 'Range end', min: 1, max: 1_050_000_000, hint: 'Up to 50,000,000 numbers' },
-    { key: 'chunks', label: 'Tasks', min: 1, max: 64 },
-  ],
-  cpu_benchmark: [
-    { key: 'iterations', label: 'Hash iterations', min: 1000, max: 5_000_000 },
-    { key: 'chunks', label: 'Tasks', min: 1, max: 64 },
-  ],
-  batch_numerical: [
-    { key: 'vector_size', label: 'Vector size', min: 100, max: 2_000_000 },
-    { key: 'chunks', label: 'Tasks', min: 1, max: 64 },
-    { key: 'seed', label: 'Seed', min: 0, max: 1_000_000 },
-  ],
-};
-
-export function SubmitJobForm({
-  workloads,
-  summary,
-  targetMachineId,
-  targetLabel,
-  onSubmitted,
-}: {
-  workloads: Workload[];
-  summary: CreditSummary;
-  targetMachineId?: string;
-  targetLabel?: string;
-  onSubmitted?: () => void;
-}) {
-  const navigate = useNavigate();
-  const bump = useSession((s) => s.bump);
-  const [type, setType] = useState<WorkloadType>(workloads[0]?.workload_type ?? 'parallel_sum_squares');
-  const workload = workloads.find((w) => w.workload_type === type) ?? workloads[0];
-  const [params, setParams] = useState<Record<string, string>>(() => stringify(workload?.default_params ?? {}));
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const chunks = Math.max(0, Number(params.chunks) || 0);
-  const cost = chunks * (workload?.credits_per_task ?? 0);
-  const fields = PARAM_FIELDS[type];
-  const invalid = useMemo(
-    () =>
-      fields.find((f) => {
-        const v = Number(params[f.key]);
-        return params[f.key] === '' || !Number.isInteger(v) || v < f.min || v > f.max;
-      }),
-    [fields, params],
-  );
-  const rangeInvalid = type === 'parallel_sum_squares' && Number(params.end) < Number(params.start);
-  const insufficient = cost > summary.available;
-
-  const choose = (t: WorkloadType) => {
-    setType(t);
-    setParams(stringify(workloads.find((w) => w.workload_type === t)?.default_params ?? {}));
-    setError(null);
-  };
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (invalid || rangeInvalid || insufficient) return;
-    setSubmitting(true);
-    setError(null);
-    try {
-      const input: Record<string, number> = {};
-      for (const f of fields) input[f.key] = Number(params[f.key]);
-      const job = await endpoints.submitJob({ workload_type: type, input_params: input, target_machine_id: targetMachineId });
-      toast.success(`Job submitted. ${credits(job.credit_cost)} credits reserved.`);
-      bump();
-      onSubmitted?.();
-      navigate(`/jobs/${job.id}`);
-    } catch (err) {
-      setError(errorMessage(err));
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  if (!workload) return null;
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <div className="grid gap-2 sm:grid-cols-3">
-        {workloads.map((w) => (
-          <button
-            type="button"
-            key={w.workload_type}
-            onClick={() => choose(w.workload_type)}
-            className={cn(
-              'rounded-md border px-3 py-2.5 text-left transition-colors',
-              w.workload_type === type ? 'border-accent bg-accent/5' : 'border-line bg-bg hover:border-muted/40',
-            )}
-          >
-            <p className="text-sm font-medium text-fg">{w.title}</p>
-            <p className="mt-0.5 text-xs text-muted">{w.credits_per_task} credits / task</p>
-          </button>
-        ))}
-      </div>
-      <p className="text-xs text-muted">
-        {workload.description} <span className="text-fg/80">Verification:</span> {workload.verification_method}.
-      </p>
-      <div className="grid gap-3 sm:grid-cols-3">
-        {fields.map((f) => (
-          <Field key={f.key} label={f.label} hint={f.hint} htmlFor={`p-${f.key}`}>
-            <input
-              id={`p-${f.key}`}
-              className="input tabular-nums"
-              inputMode="numeric"
-              value={params[f.key] ?? ''}
-              onChange={(e) => setParams({ ...params, [f.key]: e.target.value.replace(/[^0-9]/g, '') })}
-            />
-          </Field>
-        ))}
-      </div>
-      {invalid && <p className="text-xs text-danger">{invalid.label} must be between {invalid.min.toLocaleString()} and {invalid.max.toLocaleString()}.</p>}
-      {rangeInvalid && <p className="text-xs text-danger">Range end must be greater than or equal to range start.</p>}
-
-      <div className="flex flex-col gap-3 rounded-md border border-line bg-bg p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="text-sm">
-          <p className="text-muted">
-            Cost: <span className="font-semibold tabular-nums text-fg">{credits(cost)} credits</span>
-            <span className="text-xs"> ({chunks} tasks × {workload.credits_per_task})</span>
-          </p>
-          <p className="text-xs text-muted">
-            Available {credits(summary.available)} · {targetLabel ? `Runs on ${targetLabel}` : 'Runs on any available peer machine'} · Refunded if it fails
-          </p>
-        </div>
-        <Button type="submit" loading={submitting} disabled={!!invalid || rangeInvalid || insufficient}>
-          Reserve {credits(cost)} credits & run
-        </Button>
-      </div>
-      {insufficient && <Alert tone="warning">Not enough available credits. Share your machine to earn more.</Alert>}
-      {error && <Alert tone="error">{error}</Alert>}
-    </form>
-  );
-}
-
-function stringify(p: Record<string, number>): Record<string, string> {
-  return Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)]));
 }
 
 // ------------------------------------------------------------------ connect instructions

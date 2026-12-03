@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { endpoints, TOKEN_KEY, wsUrl, type Profile } from '@/lib/api';
+import { endpoints, TOKEN_KEY, wsUrl, type Health, type Profile } from '@/lib/api';
 
 interface SessionState {
   token: string | null;
@@ -68,8 +68,11 @@ export const useSession = create<SessionState>((set, get) => ({
     try {
       const h = await endpoints.health();
       set({ apiHealthy: h.status === 'ok' });
-    } catch {
-      set({ apiHealthy: false });
+    } catch (err) {
+      // "degraded" (503) with PostgreSQL up means only Redis is down; the API keeps
+      // working with in-process rate limiting, so the dashboard is still usable.
+      const body = (err as { response?: { data?: Health } }).response?.data;
+      set({ apiHealthy: body?.dependencies?.postgres?.status === 'ok' });
     }
   },
 

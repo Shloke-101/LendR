@@ -3,6 +3,7 @@ import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { Button, Spinner, Toaster } from '@/components/ui';
 import { AuthPage } from '@/pages/AuthPage';
+import { CirclesPage } from '@/pages/CirclesPage';
 import { CreditsPage } from '@/pages/CreditsPage';
 import { JobDetailPage } from '@/pages/JobDetailPage';
 import { JobsPage } from '@/pages/JobsPage';
@@ -10,7 +11,9 @@ import { MachineDetailPage } from '@/pages/MachineDetailPage';
 import { MachinesPage } from '@/pages/MachinesPage';
 import { MarketMachinePage } from '@/pages/MarketMachinePage';
 import { MarketplacePage } from '@/pages/MarketplacePage';
+import { NewJobPage } from '@/pages/NewJobPage';
 import { OverviewPage } from '@/pages/OverviewPage';
+import { RentalsPage } from '@/pages/RentalsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { toast, useSession } from '@/lib/store';
 
@@ -72,7 +75,11 @@ export function App() {
             <Route path="marketplace" element={<MarketplacePage />} />
             <Route path="marketplace/:id" element={<MarketMachinePage />} />
             <Route path="jobs" element={<JobsPage />} />
+            <Route path="jobs/new" element={<NewJobPage />} />
+            <Route path="jobs/new/:workload" element={<NewJobPage />} />
             <Route path="jobs/:id" element={<JobDetailPage />} />
+            <Route path="rentals" element={<RentalsPage />} />
+            <Route path="circles" element={<CirclesPage />} />
             <Route path="credits" element={<CreditsPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<NotFound />} />

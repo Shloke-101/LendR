@@ -3,9 +3,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronRight, Cpu, Plus } from 'lucide-react';
 import { Alert, Button, Card, Dialog, EmptyState, ErrorState, Field, LoadingBlock, PageHeader, Toggle } from '@/components/ui';
 import { ConnectInstructions, MachineBadges, ResourceBar } from '@/components/domain';
+import { CapabilityChips } from '@/components/market';
 import { useApi } from '@/hooks/useApi';
 import { endpoints, errorMessage, type Machine } from '@/lib/api';
-import { ago, bytes, credits } from '@/lib/format';
+import { ago, bytes, credits, rate } from '@/lib/format';
 import { toast, useSession } from '@/lib/store';
 
 export function AddMachineDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -145,6 +146,12 @@ export function MachinesPage() {
               {m.ever_connected ? (
                 <div className="flex-1 space-y-3 px-5 py-4">
                   <p className="truncate text-xs text-muted">{m.cpu_model} · {m.cpu_cores} threads{m.gpu_info ? ` · ${m.gpu_info}` : ''}</p>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CapabilityChips caps={m.capabilities} limit={5} />
+                    <span className="text-xs text-muted">
+                      {rate(m.rate_multiplier)} rate{m.hourly_rate != null ? ` · ${credits(m.hourly_rate)}/h` : ''}{m.visibility === 'circle' ? ' · circle only' : ''}
+                    </span>
+                  </div>
                   <ResourceBar label="CPU usage" used={m.connected ? m.cpu_usage : 0} detail={m.connected ? `${m.cpu_usage.toFixed(0)}%` : '—'} />
                   <ResourceBar label="RAM in use" used={m.connected ? m.ram_usage : 0} detail={m.connected ? `${bytes(m.available_ram)} free of ${bytes(m.total_ram)}` : bytes(m.total_ram)} />
                   <div className="grid grid-cols-3 gap-3 pt-1 text-xs">

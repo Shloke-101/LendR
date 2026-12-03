@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, KeyRound, ListChecks, Trash2 } from 'lucide-react';
 import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, ErrorState, LoadingBlock, Stat } from '@/components/ui';
 import { ConnectInstructions, MachineBadges, ResourceBar } from '@/components/domain';
+import { CapabilityChips, Reputation } from '@/components/market';
+import { ListingCard } from '@/pages/ListingCard';
 import { SharingToggle } from '@/pages/MachinesPage';
 import { useApi } from '@/hooks/useApi';
 import { endpoints, errorMessage } from '@/lib/api';
@@ -68,6 +70,7 @@ export function MachineDetailPage() {
       {!m.ever_connected && <Alert tone="info">This machine has never connected. Run the LendR worker with its connect key. If you lost the key, generate a new one below.</Alert>}
       {m.ever_connected && !m.connected && <Alert tone="warning">Offline. Last heartbeat {ago(m.last_heartbeat)}. Start the worker on this machine to reconnect.</Alert>}
       {m.connected && !m.is_sharing && <Alert tone="info">Online but not sharing. Turn on sharing to list it in the marketplace and earn credits.</Alert>}
+      {m.rented_until && <Alert tone="success">Rented until {dateTime(m.rented_until)}. It runs only the renter's jobs until then, and the rental pays you by the hour.</Alert>}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
@@ -103,16 +106,26 @@ export function MachineDetailPage() {
               <Stat label="Tasks completed" value={m.tasks_completed} />
               <Stat label="Credits earned" value={credits(m.credits_earned)} />
             </div>
+            <div className="mt-4 space-y-2 border-t border-line pt-4">
+              <div className="flex items-center justify-between text-sm"><span className="text-muted">Reputation</span><Reputation score={m.reputation} verified={m.verified_tasks} /></div>
+              {m.failed_verifications > 0 && <p className="text-xs text-danger">{m.failed_verifications} failed verification{m.failed_verifications === 1 ? '' : 's'}</p>}
+              <div>
+                <p className="mb-1.5 text-sm text-muted">Can run</p>
+                <CapabilityChips caps={m.capabilities} />
+              </div>
+            </div>
           </Card>
           <Card>
             <CardHeader title="Manage" />
             <div className="space-y-2 p-5">
-              <Button variant="secondary" className="w-full justify-start" onClick={() => setConfirm('key')}><KeyRound className="h-4 w-4" /> Generate new connect key</Button>
-              <Button variant="danger" className="w-full justify-start" onClick={() => setConfirm('remove')}><Trash2 className="h-4 w-4" /> Remove machine</Button>
+              <Button variant="secondary" className="h-auto min-h-9 w-full justify-start whitespace-normal py-2 text-left" onClick={() => setConfirm('key')}><KeyRound className="h-4 w-4" /> Generate new connect key</Button>
+              <Button variant="danger" className="h-auto min-h-9 w-full justify-start whitespace-normal py-2 text-left" onClick={() => setConfirm('remove')}><Trash2 className="h-4 w-4" /> Remove machine</Button>
             </div>
           </Card>
         </div>
       </div>
+
+      <ListingCard machine={m} onSaved={reload} />
 
       <Card>
         <CardHeader title="Completed computational tasks" description="Most recent 25 tasks run on this machine" />

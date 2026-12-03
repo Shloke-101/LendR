@@ -12,7 +12,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -40,6 +40,27 @@ class Job(Base):
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     credit_cost: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     reward_per_task: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    # ---- Workload marketplace ----
+    title: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    # Uploaded input file (video, .blend, zip, CSV...), if the workload takes one.
+    asset_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("assets.id", ondelete="SET NULL"), nullable=True
+    )
+    # Market price of one work unit (frame, minute, image...) for this job's workload.
+    unit_price: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
+    # Highest machine rate multiplier the submitter accepts; the reservation is
+    # computed at this rate and the difference refunded at settlement.
+    max_rate: Mapped[float] = mapped_column(Float, default=1.0, nullable=False)
+    speed: Mapped[str] = mapped_column(String(16), default="balanced", nullable=False)
+    # Run only on machines owned by members of this friend circle.
+    circle_id: Mapped[Optional[str]] = mapped_column(
+        String(36), ForeignKey("circles.id", ondelete="SET NULL"), nullable=True
+    )
+    phase: Mapped[str] = mapped_column(String(32), default="", nullable=False)
+    # Workload-private working state between phases (e.g. ML rounds).
+    state: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
+    credit_spent: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc), nullable=False
     )

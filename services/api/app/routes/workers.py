@@ -45,6 +45,8 @@ async def worker_connect(
     node.ram_usage = payload.ram_usage
     node.gpu_info = payload.gpu_info
     node.worker_version = payload.worker_version
+    # Older workers report no capabilities: they can run the built-in Python workloads.
+    node.capabilities = payload.capabilities or ["python"]
     await db.commit()
     await hub.broadcast_to_user(node.user_id, {"type": "machine_updated"})
     return WorkerConnectResponse(

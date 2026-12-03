@@ -29,6 +29,15 @@ class Task(Base):
     input_data: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
     output_data: Mapped[Optional[dict[str, Any]]] = mapped_column(JSON, nullable=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    phase: Mapped[str] = mapped_column(String(32), default="main", nullable=False)
+    # Work units (frames, minutes, images...) this task represents; price = units x
+    # unit price x the assigned machine's rate multiplier, fixed at assignment.
+    units: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
+    price: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    requires: Mapped[list] = mapped_column(JSON, default=list, nullable=False)
+    timeout_seconds: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Verification copies must run on a machine with a different owner.
+    exclude_user_id: Mapped[Optional[str]] = mapped_column(String(36), nullable=True)
     error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     assigned_at: Mapped[Optional[datetime]] = mapped_column(
         DateTime(timezone=True), nullable=True

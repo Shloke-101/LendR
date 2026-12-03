@@ -102,13 +102,14 @@ async def _running_borrow_job(factory, borrower: str, lender: str) -> tuple[str,
         db.add(node)
         params, inputs = build_task_payloads("parallel_sum_squares", {"start": 1, "end": 4000, "chunks": 4})
         job = Job(user_id=borrower, workload_type="parallel_sum_squares", execution_mode="borrow",
-                  status="running", total_tasks=4, input_params=params, credit_cost=40, reward_per_task=10,
+                  status="running", total_tasks=4, input_params=params, credit_cost=40, reward_per_task=10, unit_price=10.0,
                   started_at=datetime.now(timezone.utc))
         db.add(job)
         await db.flush()
         tasks = []
         for i, t_in in enumerate(inputs):
-            t = Task(job_id=job.id, task_index=i, status="running", input_data=t_in,
+            # price is what dispatch fixes at assignment: 1 unit x 10 credits x 1.0 rate
+            t = Task(job_id=job.id, task_index=i, status="running", input_data=t_in, units=1, price=10,
                      assigned_node_id=node.id, assigned_at=datetime.now(timezone.utc))
             db.add(t)
             tasks.append((t, t_in))

@@ -10,7 +10,8 @@ RUN pip install -r requirements.txt
 
 COPY app ./app
 
-RUN useradd --create-home --uid 10001 lendr
+# Job files live in /data/storage (a named volume inherits this ownership).
+RUN useradd --create-home --uid 10001 lendr  && mkdir -p /data/storage && chown -R lendr /data
 USER lendr
 
 EXPOSE 8000

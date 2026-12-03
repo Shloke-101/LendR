@@ -336,7 +336,7 @@ export function ConfirmDialog({
 // ------------------------------------------------------------------ Tabs
 export function Tabs<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; count?: number }[] }) {
   return (
-    <div className="flex gap-1 overflow-x-auto border-b border-line">
+    <div className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
       {options.map((o) => (
         <button
           key={o.value}

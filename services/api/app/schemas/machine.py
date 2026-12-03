@@ -1,9 +1,11 @@
 """Machine, worker and marketplace schemas."""
 
 from datetime import datetime
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
+
+KNOWN_CAPABILITIES = {"python", "numpy", "pillow", "ffmpeg", "blender", "whisper", "gpu", "docker"}
 
 
 class MachineCreate(BaseModel):
@@ -20,6 +22,16 @@ class MachineCreate(BaseModel):
 
 class SharingUpdate(BaseModel):
     is_sharing: bool
+
+
+class ListingUpdate(BaseModel):
+    """Owner-set marketplace listing: price, rental rate, who may use it, what it accepts."""
+
+    rate_multiplier: float = Field(ge=0.25, le=5.0)
+    hourly_rate: Optional[int] = Field(default=None, ge=1, le=100_000)
+    visibility: Literal["public", "circle"] = "public"
+    circle_id: Optional[str] = Field(default=None, max_length=36)
+    accepted_workloads: Optional[list[str]] = Field(default=None, max_length=50)
 
 
 class MachineOut(BaseModel):
@@ -44,6 +56,16 @@ class MachineOut(BaseModel):
     created_at: datetime
     tasks_completed: int = 0
     credits_earned: int = 0
+    capabilities: list[str] = Field(default_factory=list)
+    rate_multiplier: float = 1.0
+    hourly_rate: Optional[int] = None
+    visibility: str = "public"
+    circle_id: Optional[str] = None
+    accepted_workloads: Optional[list[str]] = None
+    reputation: int = 100
+    verified_tasks: int = 0
+    failed_verifications: int = 0
+    rented_until: Optional[datetime] = None
 
 
 class MachineWithKey(BaseModel):
@@ -76,6 +98,12 @@ class WorkerConnectRequest(BaseModel):
     ram_usage: float = Field(default=0.0, ge=0.0, le=100.0)
     gpu_info: Optional[str] = Field(default=None, max_length=255)
     worker_version: Optional[str] = Field(default=None, max_length=32)
+    capabilities: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("capabilities")
+    @classmethod
+    def _known_caps(cls, v: list[str]) -> list[str]:
+        return sorted({c for c in v if c in KNOWN_CAPABILITIES})
 
 
 class WorkerConnectResponse(BaseModel):
@@ -104,6 +132,17 @@ class MarketplaceMachineOut(BaseModel):
     credits_per_task: int
     tasks_completed: int
     is_own: bool = False
+    capabilities: list[str] = Field(default_factory=list)
+    rate_multiplier: float = 1.0
+    hourly_rate: Optional[int] = None
+    rentable: bool = False
+    rented: bool = False
+    rented_by_you: bool = False
+    reputation: int = 100
+    verified_tasks: int = 0
+    visibility: str = "public"
+    circle_name: Optional[str] = None
+    accepted_workloads: Optional[list[str]] = None
 
 
 class MarketplaceMachineDetail(MarketplaceMachineOut):

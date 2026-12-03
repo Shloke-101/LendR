@@ -2,15 +2,18 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell,
+  Clock,
   Coins,
   Cpu,
   LayoutGrid,
   ListChecks,
   LogOut,
   Menu,
+  Plus,
   Settings,
   Store,
   User as UserIcon,
+  Users,
   X,
 } from 'lucide-react';
 import { endpoints, type Notification } from '@/lib/api';
@@ -19,17 +22,37 @@ import { useSession } from '@/lib/store';
 import { useApi } from '@/hooks/useApi';
 import { cn } from '@/lib/utils';
 
-const NAV = [
-  { to: '/', label: 'Overview', icon: LayoutGrid, end: true },
-  { to: '/machines', label: 'My Machines', icon: Cpu },
-  { to: '/marketplace', label: 'Compute Marketplace', icon: Store },
-  { to: '/jobs', label: 'My Jobs', icon: ListChecks },
-  { to: '/credits', label: 'Credits', icon: Coins },
-  { to: '/settings', label: 'Settings', icon: Settings },
+type NavItem = { to: string; label: string; icon: typeof Cpu; end?: boolean };
+const NAV_GROUPS: { title?: string; items: NavItem[] }[] = [
+  { items: [{ to: '/', label: 'Overview', icon: LayoutGrid, end: true }] },
+  {
+    title: 'Use compute',
+    items: [
+      { to: '/marketplace', label: 'Compute Marketplace', icon: Store },
+      { to: '/jobs', label: 'My Jobs', icon: ListChecks },
+      { to: '/rentals', label: 'Rentals', icon: Clock },
+    ],
+  },
+  {
+    title: 'Share compute',
+    items: [
+      { to: '/machines', label: 'My Machines', icon: Cpu },
+      { to: '/circles', label: 'Circles', icon: Users },
+    ],
+  },
+  {
+    title: 'Account',
+    items: [
+      { to: '/credits', label: 'Credits', icon: Coins },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
+const NAV = NAV_GROUPS.flatMap((g) => g.items);
 
 function titleFor(path: string): string {
   if (path === '/') return 'Overview';
+  if (path.startsWith('/jobs/new')) return 'New job';
   const match = NAV.find((n) => n.to !== '/' && path.startsWith(n.to));
   return match?.label ?? 'LendR';
 }
@@ -55,23 +78,37 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
       <div className="flex h-14 items-center px-4">
         <Logo />
       </div>
-      <nav className="flex-1 space-y-0.5 px-2 py-2">
-        {NAV.map(({ to, label, icon: Icon, end }) => (
-          <NavLink
-            key={to}
-            to={to}
-            end={end}
-            onClick={onNavigate}
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
-                isActive ? 'bg-card text-fg' : 'text-muted hover:bg-card/60 hover:text-fg',
-              )
-            }
-          >
-            <Icon className="h-4 w-4" />
-            {label}
-          </NavLink>
+      <div className="px-3 pb-1">
+        <Link
+          to="/jobs/new"
+          onClick={onNavigate}
+          className="flex h-9 items-center justify-center gap-2 rounded-md bg-accent text-sm font-medium text-on-accent transition-colors hover:bg-accent-strong"
+        >
+          <Plus className="h-4 w-4" /> New job
+        </Link>
+      </div>
+      <nav className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
+        {NAV_GROUPS.map((group, gi) => (
+          <div key={gi} className="space-y-0.5">
+            {group.title && <p className="px-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted/70">{group.title}</p>}
+            {group.items.map(({ to, label, icon: Icon, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm transition-colors',
+                    isActive ? 'bg-card text-fg' : 'text-muted hover:bg-card/60 hover:text-fg',
+                  )
+                }
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </NavLink>
+            ))}
+          </div>
         ))}
       </nav>
       {profile && (

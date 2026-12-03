@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Box, Film, FlaskConical, Image as ImageIcon, Mic, Network } from 'lucide-react';
 import { Logo } from '@/components/layout/AppLayout';
 import { Alert, Button, Field } from '@/components/ui';
 import { endpoints, errorMessage } from '@/lib/api';
@@ -8,17 +8,26 @@ import { cn } from '@/lib/utils';
 
 const STEPS = [
   {
-    title: 'Contribute capacity',
-    text: 'Install the LendR worker and allocate idle CPU and memory, within limits you set and can change at any time.',
+    title: 'Share your idle machine',
+    text: 'Install the LendR worker, set your price and limits, and earn credits whenever your computer would otherwise sit idle.',
   },
   {
-    title: 'Earn verified credits',
-    text: 'Credits are issued only after each completed task is independently verified. Reaching 1,000 credits unlocks borrowing.',
+    title: 'Get work verified, then paid',
+    text: 'Every result is checked: re-rendered frames, recomputed images, hidden validation sets. Lenders are paid only for verified work.',
   },
   {
-    title: 'Run workloads on the network',
-    text: 'Submit jobs to available peer machines. Credits are held in reserve and released only when results are confirmed.',
+    title: 'Run big jobs on many machines',
+    text: 'Encode videos, render animations, process photos or train models across the network, or rent a whole machine by the hour.',
   },
+];
+
+const SERVICES = [
+  { icon: Film, label: 'Video encoding' },
+  { icon: Box, label: '3D rendering' },
+  { icon: ImageIcon, label: 'Photo batches' },
+  { icon: Mic, label: 'Transcription' },
+  { icon: FlaskConical, label: 'Model sweeps' },
+  { icon: Network, label: 'Distributed training' },
 ];
 
 type Mode = 'login' | 'register';
@@ -89,9 +98,16 @@ export function AuthPage() {
             shared between peers.
           </h1>
           <p className="mt-5 max-w-lg text-base leading-relaxed text-muted">
-            LendR pools idle CPU and memory from members’ machines. Contribute capacity, earn credits for
-            verified work, and use those credits to run jobs across the network.
+            LendR is a marketplace for spare computing power. Members lend their idle CPUs and GPUs, earn credits
+            for verified work, and spend them to run heavy jobs split across many machines at once.
           </p>
+          <div className="mt-6 grid max-w-lg grid-cols-2 gap-2 sm:grid-cols-3">
+            {SERVICES.map(({ icon: Icon, label }) => (
+              <div key={label} className="flex items-center gap-2 rounded-md border border-line bg-panel/60 px-2.5 py-2 text-xs text-fg">
+                <Icon className="h-3.5 w-3.5 text-accent" /> {label}
+              </div>
+            ))}
+          </div>
           <ol className="mt-10 border-t border-line">
             {STEPS.map(({ title, text }, i) => (
               <li key={title} className="grid grid-cols-[2.5rem_1fr] gap-x-4 border-b border-line py-4">
@@ -105,7 +121,7 @@ export function AuthPage() {
           </ol>
         </div>
         <p className="hidden max-w-lg text-xs leading-relaxed text-muted lg:block">
-          Workers run only LendR’s predefined, verifiable workloads. No arbitrary code is ever executed on a member’s machine.
+          Lender machines run only LendR’s built-in workloads, with tools sandboxed in a container with no network access. Tasks carry parameters, never code.
         </p>
       </section>
 

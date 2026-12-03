@@ -182,8 +182,11 @@ async def test_marketplace_and_network_empty_states(client):
     assert stats["connected_machines"] == 0
     assert stats["recent_completed"] == []
     workloads = (await client.get("/api/v1/marketplace/workloads", headers=auth(token))).json()
-    assert {w["workload_type"] for w in workloads} == {"parallel_sum_squares", "cpu_benchmark", "batch_numerical"}
-    assert all(w["default_cost"] == w["credits_per_task"] * w["default_params"]["chunks"] for w in workloads)
+    assert {"parallel_sum_squares", "cpu_benchmark", "batch_numerical", "video_transcode", "blender_render",
+            "image_batch", "audio_transcribe", "ml_sweep", "ml_distributed"} <= {w["workload_type"] for w in workloads}
+    maths = [w for w in workloads if w["category"] == "Benchmarks & maths"]
+    assert all(w["default_cost"] == w["credits_per_task"] * w["default_params"]["chunks"] for w in maths)
+    assert all(w["machines_available"] == 0 and w["fields"] for w in workloads)
     daily = (await client.get("/api/v1/credits/daily?days=7", headers=auth(token))).json()
     assert len(daily) == 7 and all(d["earned"] == 0 for d in daily)
 

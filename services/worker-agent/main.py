@@ -3,8 +3,10 @@
 Usage:
     python main.py --key <connect key from My Machines> [--api-url http://localhost:8000]
 
-The worker only runs LendR's allowlisted computational tasks. It never executes
-arbitrary code or shell commands sent over the network.
+The worker only runs LendR's built-in workloads (maths, image batches, video
+encoding, Blender rendering, transcription, ML training). Tasks carry parameters,
+never code or commands. Blender and FFmpeg run in the LendR runner container when
+Docker is available (LENDR_SANDBOX=auto|docker|native).
 """
 
 import argparse

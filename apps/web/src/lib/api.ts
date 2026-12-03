@@ -76,6 +76,24 @@ export interface Machine {
   created_at: string;
   tasks_completed: number;
   credits_earned: number;
+  capabilities: string[];
+  rate_multiplier: number;
+  hourly_rate: number | null;
+  visibility: 'public' | 'circle';
+  circle_id: string | null;
+  accepted_workloads: string[] | null;
+  reputation: number;
+  verified_tasks: number;
+  failed_verifications: number;
+  rented_until: string | null;
+}
+
+export interface ListingUpdate {
+  rate_multiplier: number;
+  hourly_rate: number | null;
+  visibility: 'public' | 'circle';
+  circle_id: string | null;
+  accepted_workloads: string[] | null;
 }
 
 export interface MachineTask {
@@ -111,6 +129,17 @@ export interface MarketMachine {
   credits_per_task: number;
   tasks_completed: number;
   is_own: boolean;
+  capabilities: string[];
+  rate_multiplier: number;
+  hourly_rate: number | null;
+  rentable: boolean;
+  rented: boolean;
+  rented_by_you: boolean;
+  reputation: number;
+  verified_tasks: number;
+  visibility: string;
+  circle_name: string | null;
+  accepted_workloads: string[] | null;
 }
 
 export interface MarketMachineDetail extends MarketMachine {
@@ -118,22 +147,131 @@ export interface MarketMachineDetail extends MarketMachine {
   member_since: string;
 }
 
-export type WorkloadType = 'parallel_sum_squares' | 'cpu_benchmark' | 'batch_numerical';
+export type WorkloadType = string;
+
+export interface WorkloadField {
+  name: string;
+  label: string;
+  type: 'int' | 'float' | 'select' | 'bool' | 'text';
+  default?: string | number | boolean;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: { value: string; label: string }[];
+  help?: string;
+  advanced?: boolean;
+}
 
 export interface Workload {
   workload_type: WorkloadType;
   title: string;
+  category: string;
+  tagline: string;
   description: string;
-  default_params: Record<string, number>;
+  icon: string;
+  unit: string;
+  unit_plural: string;
+  unit_price: number;
+  requires: string[];
+  gpu_recommended: boolean;
+  fields: WorkloadField[];
+  file_input: { label: string; accept: string[]; help: string; needs_duration: boolean } | null;
   verification_method: string;
+  outputs: string;
+  use_cases: string[];
+  machines_available: number;
   credits_per_task: number;
+  default_params: Record<string, unknown>;
   default_cost: number;
+}
+
+export type Speed = 'cheap' | 'balanced' | 'fast';
+
+export interface JobRequest {
+  workload_type: WorkloadType;
+  input_params: Record<string, unknown>;
+  target_machine_id?: string;
+  title?: string;
+  asset_id?: string;
+  max_rate?: number;
+  speed?: Speed;
+  circle_id?: string;
+}
+
+export interface Quote {
+  workload_type: string;
+  summary: string;
+  tasks: number;
+  units: number;
+  unit: string;
+  unit_price: number;
+  max_rate: number;
+  min_cost: number;
+  reserved_cost: number;
+  machines_available: number;
+  params: Record<string, unknown>;
+}
+
+export interface Asset {
+  id: string;
+  filename: string;
+  size_bytes: number;
+  content_type: string;
+  sha256: string;
+  created_at: string;
+}
+
+export interface OutputFile {
+  id: string;
+  filename: string;
+  kind: 'result' | 'preview';
+  size_bytes: number;
+  content_type: string;
+  url: string;
+}
+
+export interface Rental {
+  id: string;
+  role: 'renter' | 'owner';
+  machine_id: string;
+  machine_public_id: string;
+  machine_name: string | null;
+  hours: number;
+  hourly_rate: number;
+  reserved: number;
+  charged: number;
+  cost_so_far: number;
+  status: 'active' | 'completed' | 'ended_early';
+  starts_at: string;
+  ends_at: string;
+  ended_at: string | null;
+}
+
+export interface CircleMember {
+  user_id: string;
+  full_name: string;
+  role: 'owner' | 'member';
+  joined_at: string;
+  machines_shared: number;
+}
+
+export interface Circle {
+  id: string;
+  name: string;
+  role: 'owner' | 'member';
+  invite_code: string | null;
+  members: CircleMember[];
+  machines_shared: number;
+  created_at: string;
 }
 
 export interface Task {
   id: string;
   task_index: number;
   status: string;
+  phase: string;
+  units: number;
+  price: number;
   machine_public_id: string | null;
   input_data: Record<string, unknown>;
   output_data: Record<string, unknown> | null;
@@ -147,15 +285,23 @@ export type JobStatus = 'pending' | 'running' | 'completed' | 'failed' | 'cancel
 
 export interface Job {
   id: string;
+  title: string;
   workload_type: WorkloadType;
   workload_title: string;
+  category: string;
   status: JobStatus;
+  phase: string;
   total_tasks: number;
   completed_tasks: number;
-  input_params: Record<string, number>;
+  input_params: Record<string, unknown>;
   result_data: Record<string, unknown> | null;
   error_message: string | null;
   credit_cost: number;
+  credit_spent: number;
+  unit_price: number;
+  max_rate: number;
+  speed: Speed;
+  circle_id: string | null;
   target_machine_public_id: string | null;
   assigned_machines: string[];
   created_at: string;
@@ -276,16 +422,42 @@ export const endpoints = {
     await api.delete(`/api/v1/machines/${id}`);
   },
 
-  market: (params: { min_cores?: number; min_ram_gb?: number; gpu?: boolean; available_only?: boolean }) =>
-    get<MarketMachine[]>('/api/v1/marketplace/machines', params),
+  updateListing: async (id: string, body: ListingUpdate) =>
+    (await api.put<Machine>(`/api/v1/machines/${id}/listing`, body)).data,
+
+  market: (params: {
+    min_cores?: number; min_ram_gb?: number; gpu?: boolean; available_only?: boolean;
+    capability?: string; max_rate?: number; rentable?: boolean; sort?: string;
+  }) => get<MarketMachine[]>('/api/v1/marketplace/machines', params),
   marketMachine: (id: string) => get<MarketMachineDetail>(`/api/v1/marketplace/machines/${id}`),
   workloads: () => get<Workload[]>('/api/v1/marketplace/workloads'),
 
   jobs: () => get<Job[]>('/api/v1/jobs'),
   job: (id: string) => get<JobDetail>(`/api/v1/jobs/${id}`),
-  submitJob: (body: { workload_type: WorkloadType; input_params: Record<string, number>; target_machine_id?: string }) =>
-    post<JobDetail>('/api/v1/jobs', body),
+  quoteJob: (body: JobRequest) => post<Quote>('/api/v1/jobs/quote', body),
+  submitJob: (body: JobRequest) => post<JobDetail>('/api/v1/jobs', body),
   cancelJob: (id: string) => post<JobDetail>(`/api/v1/jobs/${id}/cancel`),
+  jobOutputs: (id: string) => get<OutputFile[]>(`/api/v1/jobs/${id}/outputs`),
+  uploadAsset: async (file: File, onProgress?: (fraction: number) => void) => {
+    const form = new FormData();
+    form.append('file', file);
+    return (
+      await api.post<Asset>('/api/v1/assets', form, {
+        timeout: 0,
+        onUploadProgress: (e) => onProgress?.(e.total ? e.loaded / e.total : 0),
+      })
+    ).data;
+  },
+
+  rentals: () => get<Rental[]>('/api/v1/rentals'),
+  rent: (machine_id: string, hours: number) => post<Rental>('/api/v1/rentals', { machine_id, hours }),
+  endRental: (id: string) => post<Rental>(`/api/v1/rentals/${id}/end`),
+
+  circles: () => get<Circle[]>('/api/v1/circles'),
+  createCircle: (name: string) => post<Circle>('/api/v1/circles', { name }),
+  joinCircle: (invite_code: string) => post<Circle>('/api/v1/circles/join', { invite_code }),
+  rotateInvite: (id: string) => post<Circle>(`/api/v1/circles/${id}/invite`),
+  leaveCircle: (id: string) => post<void>(`/api/v1/circles/${id}/leave`),
 
   credits: () => get<CreditSummary>('/api/v1/credits/summary'),
   transactions: (params: { type?: TxType; limit: number; offset: number }) =>

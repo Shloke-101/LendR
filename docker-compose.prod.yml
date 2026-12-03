@@ -47,6 +47,8 @@ services:
       APP_ENV: production
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lendr}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-lendr}
       REDIS_URL: redis://redis:6379/0
+      STORAGE_DIR: /data/storage
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-2048}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in .env}
       NODE_TOKEN_PEPPER: ${NODE_TOKEN_PEPPER:?Set NODE_TOKEN_PEPPER in .env}
       CORS_ORIGINS: https://${DOMAIN:?Set DOMAIN in .env}
@@ -56,6 +58,8 @@ services:
       BORROW_CREDITS_PER_TASK: ${BORROW_CREDITS_PER_TASK:-10}
       PLATFORM_TASKS_ENABLED: ${PLATFORM_TASKS_ENABLED:-true}
       PLATFORM_TASK_INTERVAL_SECONDS: ${PLATFORM_TASK_INTERVAL_SECONDS:-5}
+    volumes:
+      - api_storage:/data/storage
     depends_on:
       postgres:
         condition: service_healthy
@@ -92,5 +96,6 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  api_storage:
   caddy_data:
   caddy_config:

@@ -16,11 +16,14 @@ import app.database as database
 from app.config import get_settings
 from app.routes import (
     auth,
+    circles,
     credits,
+    files,
     jobs,
     machines,
     marketplace,
     network,
+    rentals,
     settings as settings_routes,
     workers,
     ws,
@@ -169,5 +172,5 @@ async def health_check():
     )
 
 
-for module in (auth, machines, workers, marketplace, jobs, credits, network, settings_routes, ws):
+for module in (auth, machines, workers, marketplace, jobs, files, rentals, circles, credits, network, settings_routes, ws):
     app.include_router(module.router)

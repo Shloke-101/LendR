@@ -23,9 +23,11 @@ class HardwareSnapshot:
     cpu_usage: float
     ram_usage: float
     gpu_info: Optional[str] = None
+    capabilities: Optional[list[str]] = None
 
     def to_connect_payload(self) -> dict:
         return {
+            "capabilities": self.capabilities or ["python"],
             "operating_system": self.operating_system,
             "cpu_model": self.cpu_model,
             "cpu_cores": self.cpu_cores,
@@ -77,7 +79,7 @@ def detect_cpu_model() -> str:
 
 @lru_cache(maxsize=1)
 def detect_gpu_info_optional() -> Optional[str]:
-    """GPU name, reported for discovery only. MVP tasks run on the CPU."""
+    """GPU name shown in the marketplace. Blender and Whisper use it when present."""
     nvidia_smi = shutil.which("nvidia-smi")
     if not nvidia_smi:
         return None
@@ -90,6 +92,31 @@ def detect_gpu_info_optional() -> Optional[str]:
         return out.splitlines()[0].strip() if out else None
     except Exception:
         return None
+
+
+@lru_cache(maxsize=1)
+def detect_capabilities() -> list[str]:
+    """What this machine can run. The coordinator only sends tasks whose required
+    capabilities are all present."""
+    import importlib.util
+
+    import sandbox
+
+    caps = {"python"}
+    for module, cap in (("numpy", "numpy"), ("PIL", "pillow"), ("faster_whisper", "whisper")):
+        if importlib.util.find_spec(module) is not None:
+            caps.add(cap)
+    if sandbox.tool_available("ffmpeg"):
+        caps.add("ffmpeg")
+    if sandbox.tool_available("blender"):
+        caps.add("blender")
+    if sandbox.has_nvidia_gpu():
+        caps.add("gpu")
+    if sandbox.docker_runner_available():
+        caps.add("docker")
+    if "whisper" in caps and "ffmpeg" not in caps:
+        caps.discard("whisper")
+    return sorted(caps)
 
 
 def collect_hardware_snapshot(worker_name: Optional[str] = None) -> HardwareSnapshot:
@@ -108,6 +135,7 @@ def collect_hardware_snapshot(worker_name: Optional[str] = None) -> HardwareSnap
         cpu_usage=round(cpu_usage, 1),
         ram_usage=round(float(vm.percent), 1),
         gpu_info=detect_gpu_info_optional(),
+        capabilities=detect_capabilities(),
     )
 
 

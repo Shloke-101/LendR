@@ -45,6 +45,15 @@ class Settings(BaseSettings):
     platform_task_interval_seconds: int = 5
     platform_task_span: int = 1_500_000
 
+    # ---- File storage (job inputs, task outputs, results) ----
+    storage_dir: str = "./data/storage"
+    max_upload_mb: int = 2048
+    # Lifetime of signed download/upload URLs handed to workers and browsers.
+    file_url_ttl_seconds: int = 6 * 3600
+
+    # ---- Rentals ----
+    max_rental_hours: int = 72
+
     # ---- Scheduler tuning ----
     task_timeout_seconds: int = 120
     node_stale_seconds: int = 20

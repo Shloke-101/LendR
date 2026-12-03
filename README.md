@@ -1,13 +1,16 @@
 # LendR
 
 LendR is a peer-to-peer marketplace for spare computing power. Members connect their computers,
-share idle CPU and memory with the network, and earn credits for the work those machines complete.
-Credits can then be spent to run jobs on other members' machines.
+lend idle CPUs and GPUs at a price they set, and earn credits for the work those machines complete.
+Credits buy real services that run split across many members' machines at once: video encoding,
+Blender rendering, photo batches, speech-to-text and machine-learning training. A whole machine can
+also be rented by the hour, and friends can share machines privately in a circle.
 
 New accounts can't borrow straight away. Each member first has to earn 1,000 credits by contributing
 compute. After that, borrowing stays unlocked for good, even if the balance is later spent.
 
 - [How it works](#how-it-works)
+- [Services](#services)
 - [Tech stack](#tech-stack)
 - [System architecture](#system-architecture)
 - [Getting started](#getting-started)
@@ -24,12 +27,40 @@ compute. After that, borrowing stays unlocked for good, even if the balance is l
    online while its worker is connected.
 3. **Turn on sharing.** The machine appears in the marketplace under an anonymous ID and starts
    receiving tasks. Each task is verified before any credits are paid.
-4. **Borrow.** Once you have earned 1,000 credits, you can submit jobs. The cost is held in reserve
-   when you submit, paid to the machines that did the work once the result checks out, and refunded
-   if the job fails or you cancel it. Your jobs never run on your own machines.
+4. **Set your listing.** Choose a price (a multiplier of the market rate, such as 0.8× or 1.5×),
+   whether the whole machine can be rented by the hour, whether it is public or shared only with
+   one circle, and which services it accepts.
+5. **Run a job.** Once you have earned 1,000 credits, pick a service, upload your file and get a
+   quote. You choose the most you will pay (Economy ≤ 1×, Standard ≤ 1.5×, Priority ≤ 3×); that
+   amount is reserved, each task is charged at the price of the machine that actually ran it, and
+   the rest is refunded. Everything is refunded if the job fails or you cancel it. Your jobs never
+   run on your own machines.
+6. **Or rent a machine.** Book a whole machine for N hours at its owner's hourly rate. It then runs
+   only your jobs, with no per-task charge, and you pay only for the minutes used.
 
-Workers only run a fixed set of built-in workloads (a sum-of-squares computation, a SHA-256 CPU
-benchmark and a vector norm calculation). They never execute code sent by other users.
+Workers only run LendR's built-in workloads. Tasks carry parameters, never code, and Blender and
+FFmpeg run in a locked-down container (no network, read-only, no capabilities) when Docker is
+available.
+
+## Services
+
+Each service is a workload plugin (`services/api/app/workloads/`) that splits the job, verifies the
+results and merges them; the worker runs its part (`services/worker-agent/runners.py`).
+
+| Service | Splits by | Market rate | Lender needs | Verification | You get |
+|---|---|---|---|---|---|
+| **Video encoding** | Time segments, then one join | 4 credits / minute | FFmpeg (bundled) | Each segment's length checked against its slot; joined video must match the source | One MP4 (H.264 or H.265) and a poster |
+| **3D rendering (Blender)** | Frame ranges | 5 credits / frame | Blender (runner container), GPU recommended | A random frame re-rendered on another owner's machine; a third machine breaks ties | All frames (PNG zip), thumbnails, MP4 preview |
+| **Image batch processing** | Groups of images | 1 credit / image | Pillow | Every file checked; one random image re-processed by LendR and compared pixel by pixel | A zip of processed images and previews |
+| **Speech-to-text** | Audio segments | 3 credits / minute | FFmpeg + faster-whisper | A random segment transcribed again on another owner's machine; texts must match ≥ 75% | `.txt`, `.srt` subtitles, timestamped JSON |
+| **ML: hyperparameter sweep** | One model per setting | 1 credit / training unit | NumPy | Every model scored on a validation set lenders never see; each reported loss recomputed | Leaderboard, loss curves, best model |
+| **ML: distributed training** | Data shards × rounds | 1 credit / training unit | NumPy | Outlier updates rejected each round (robust averaging); every round scored on the hidden validation set | Trained model and per-round history |
+| Maths and benchmarks | Number ranges | 10 credits / task | Python | Exact or spot-checked recomputation | A verified number |
+
+Distributed training follows the low-communication (DiLoCo-style) approach: each machine trains its
+own copy on its own shard for many local steps, uploads only the weight change, and the coordinator
+averages accepted changes with an outer Nesterov-momentum step, so home internet connections are
+enough. The browser reads video and audio durations, so the coordinator never needs FFmpeg.
 
 ---
 
@@ -66,6 +97,9 @@ Each choice below is listed with what it does in LendR and why it was picked.
 | **python-jose** | Signs and verifies JWT access tokens | Stateless login: the API doesn't need a session store |
 | **bcrypt** | Password hashing | Slow, salted hashing designed for passwords |
 | **redis-py** | Client for the Redis rate-limit counters | Async client that works with the API's event loop |
+| **NumPy** | Coordinator side of ML jobs: data preparation, scoring models on the hidden validation set, averaging training rounds | Fast array maths with no heavy ML framework on the server |
+| **Pillow** | Spot-checking image batches and Blender frames, making preview thumbnails | The standard Python imaging library; the same code runs on the worker, so outputs can be compared exactly |
+| **python-multipart** | Parses file uploads (job inputs, worker outputs) | Required by FastAPI for multipart forms, streamed to disk |
 | **pytest + pytest-asyncio + httpx** | API tests, including an end-to-end multi-user journey and concurrency tests | httpx drives the ASGI app directly; the journey test runs real workers against a real server |
 
 ### Worker agent: `services/worker-agent`
@@ -76,6 +110,12 @@ Each choice below is listed with what it does in LendR and why it was picked.
 | **websockets** | Long-lived connection to `/ws/worker` for heartbeats, tasks and results | The server can push tasks to the worker instantly, and the worker only opens outbound connections, so it works behind home routers with no port forwarding |
 | **httpx** | The REST `connect` / `disconnect` calls | Async HTTP client that matches the rest of the agent |
 | **pydantic-settings** | Worker configuration from flags and environment variables | Same configuration approach as the API |
+| **NumPy** | Trains the ML workloads (a small built-in neural-network trainer, `ml_core.py`) | Works on any machine with no GPU drivers or large frameworks; identical code on the coordinator makes results checkable |
+| **Pillow** | Image batch processing | Deterministic, so the coordinator can re-run one image and compare |
+| **FFmpeg** (via `imageio-ffmpeg`, or the system's) | Video encoding, joining segments, cutting audio for transcription | The standard media tool; the pip package bundles a binary so lenders don't have to install it |
+| **Blender** (in the runner image) | 3D rendering | Industry-standard open-source renderer, run headless with scripts in the scene disabled |
+| **faster-whisper** (optional) | Speech-to-text | Open Whisper models running fast on CPU or GPU; machines without it simply aren't offered transcription |
+| **Docker** (optional) | The `lendr/runner` sandbox for Blender and FFmpeg | Isolates untrusted media files: no network, read-only filesystem, no Linux capabilities, process limit |
 
 ### Data stores
 
@@ -83,6 +123,7 @@ Each choice below is listed with what it does in LendR and why it was picked.
 |---|---|---|
 | **PostgreSQL 16** | Source of truth for everything, and also the task queue | Transactions, row locks, `CHECK` constraints and unique keys make the credit ledger safe; using it as the queue avoids running a separate broker |
 | **Redis 7** | Fixed-window rate-limit counters (requests per IP, failed logins, registrations) | Fast atomic counters shared across API processes. Not used for anything else: if Redis is down, the API falls back to an in-memory limiter |
+| **File storage** (`STORAGE_DIR`, a Docker volume) | Job inputs, task outputs, results and previews, stored by SHA-256 | Content addressing deduplicates re-uploads; workers and browsers fetch files through short-lived signed URLs. The interface is what an S3/MinIO backend would implement |
 
 ### Infrastructure
 
@@ -109,17 +150,22 @@ Each choice below is listed with what it does in LendR and why it was picked.
                                                                        └─ Credit ledger
                                                                               │
                                                           PostgreSQL 16 ◀─────┤ (data + task queue)
-                                                          Redis 7      ◀──────┘ (rate limits)
+                                                          Redis 7      ◀──────┤ (rate limits)
+                                                          File storage ◀──────┘ (inputs, outputs, results)
                                                                               ▲
             Worker agents on members' computers ── REST connect + WS /ws/worker
+                                                 ── signed URLs: download inputs, upload outputs
 ```
 
 ### Components
 
 #### 1. Web dashboard (`apps/web`)
 
-The user-facing app. Pages: Overview, My Machines, Machine detail, Compute Marketplace, Marketplace
-machine detail, My Jobs, Job detail, Credits and Settings, plus sign-in and registration.
+The user-facing app. Pages: Overview, Compute Marketplace (Services and Machines tabs), New job
+(service picker, file upload, settings, speed tier and a live quote), My Jobs, Job detail (phases,
+per-task prices, downloads, previews, video player, ML leaderboard and training charts), Rentals,
+My Machines, Machine detail (with the marketplace listing editor), Circles, Credits and Settings,
+plus sign-in and registration.
 
 - **Session store** (`src/lib/store.ts`) keeps the JWT, the profile and API health, and holds a live
   WebSocket to `/ws/ui`. Each server event increments a counter, and the data hooks
@@ -133,10 +179,11 @@ The central service. Everything goes through it: accounts, machines, jobs, sched
 
 | Folder | Purpose |
 |---|---|
-| `app/routes/` | HTTP and WebSocket endpoints: `auth`, `machines`, `workers`, `marketplace`, `jobs`, `credits`, `network`, `settings`, `ws` |
+| `app/routes/` | HTTP and WebSocket endpoints: `auth`, `machines`, `workers`, `marketplace`, `jobs`, `files`, `rentals`, `circles`, `credits`, `network`, `settings`, `ws` |
 | `app/schemas/` | Pydantic request and response models |
-| `app/models/` | Database tables: `user`, `node`, `job`, `task`, `credits`, `notification`, `user_settings`, `meta` |
-| `app/services/` | Business logic: `credits` (ledger), `workloads` (splitting, verification, cost split), `ws_hub` (socket registry), `security` (JWT, bcrypt, HMAC keys), `limits` (rate limits), `views` (response shaping) |
+| `app/models/` | Database tables: `user`, `node`, `job`, `task`, `asset`, `rental`, `circle`, `credits`, `notification`, `user_settings`, `meta` |
+| `app/workloads/` | The service plugins: `base` (interface), `video`, `blender`, `image_batch`, `transcribe`, `ml_jobs`, `math_jobs`, plus `image_ops` and `ml_core` shared with the worker |
+| `app/services/` | Business logic: `credits` (ledger), `jobengine` (plans, phases, results), `storage` (files and signed URLs), `rentals`, `workloads` (maths helpers), `ws_hub` (socket registry), `security` (JWT, bcrypt, HMAC keys), `limits` (rate limits), `views` (response shaping) |
 | `app/scheduler/` | `dispatcher.py`: the task scheduler and settlement |
 | `app/main.py` | App startup: secret checks, database init, scheduler start, CORS, rate-limit middleware, error handlers, `/health` |
 
@@ -145,10 +192,13 @@ The central service. Everything goes through it: accounts, machines, jobs, sched
 | Group | Endpoints |
 |---|---|
 | auth / users | `POST auth/register`, `POST auth/login`, `GET/PATCH users/me`, `POST users/me/password` |
-| machines | `GET/POST machines`, `GET/DELETE machines/{id}`, `POST machines/{id}/sharing`, `POST machines/{id}/key` |
+| machines | `GET/POST machines`, `GET/DELETE machines/{id}`, `POST machines/{id}/sharing`, `POST machines/{id}/key`, `PUT machines/{id}/listing` |
 | workers | `POST workers/connect`, `POST workers/disconnect` (header `X-Worker-Key`), WS `/ws/worker` |
-| marketplace | `GET marketplace/machines` (filters), `GET marketplace/machines/{id}`, `GET marketplace/workloads` |
-| jobs | `GET/POST jobs`, `GET jobs/{id}`, `POST jobs/{id}/cancel` |
+| marketplace | `GET marketplace/workloads` (the service catalogue), `GET marketplace/machines` (capability, price, rentable, sort filters), `GET marketplace/machines/{id}` |
+| jobs | `POST jobs/quote`, `GET/POST jobs`, `GET jobs/{id}`, `GET jobs/{id}/outputs`, `POST jobs/{id}/cancel` |
+| files | `POST assets` (upload an input), `GET files/{id}?exp&sig` (signed download), `POST files?token=…` (worker upload bound to one task) |
+| rentals | `GET/POST rentals`, `POST rentals/{id}/end` |
+| circles | `GET/POST circles`, `POST circles/join`, `POST circles/{id}/invite`, `POST circles/{id}/leave` |
 | credits | `GET credits/summary`, `GET credits/transactions`, `GET credits/daily` |
 | network | `GET network/stats`, `GET notifications`, `POST notifications/read` |
 | settings | `GET/PUT settings` |
@@ -163,12 +213,17 @@ appear in URLs or logs.
 1. **Watchdog:** marks machines offline after about 20 s without heartbeats, requeues their tasks,
    and applies task timeouts and retries.
 2. **Dispatch:** assigns pending tasks to connected, sharing machines. Borrowed work goes first. A
-   borrow job never runs on the borrower's own machines, and a job aimed at one machine runs only
-   there. A machine that declines a task gets a short cooldown.
+   machine must have every capability the task needs, be priced at or below the job's maximum
+   rate, accept that service, and satisfy circle rules; a rented machine runs only its renter's
+   jobs; verification copies go to a machine with a different owner. Economy jobs prefer cheap
+   machines, Priority jobs prefer GPUs and more cores. The task's price is fixed at assignment.
 3. **Contribution tasks:** idle sharing machines receive platform-funded sum-of-squares tasks. This
    is how new members earn their first credits on a network where nobody has credits yet.
-4. **Settlement:** when a job's last task finishes, the result is verified and the job is settled
-   under a per-job lock and a database row lock.
+4. **Phases:** when every open task of a job is done, the workload's `advance` step verifies the
+   outputs and either queues the next phase (a merge, a verification copy, a tie-break, the next
+   training round) or returns the final result and files.
+5. **Settlement:** on the final result the job is settled under a per-job lock and a database row
+   lock. Expired rentals are settled on the same loop.
 
 **Credit ledger** (`services/credits.py`). Every movement is an append-only row of type `earn`,
 `reserve`, `spend` or `refund`, and each row has a unique idempotency key (`reserve:job:…`,
@@ -176,13 +231,18 @@ appear in URLs or logs.
 both pay and refund it. `CHECK (… >= 0)` constraints keep balances from going negative, and no
 endpoint lets users write balances.
 
-- **Borrow job:** the cost is reserved at submission. On verified completion it is spent and paid to
-  the lenders whose machines ran the tasks (their shares add up exactly to the cost).
+- **Borrow job:** every task, including later phases, is priced at the submitter's maximum rate
+  and that total is reserved. A task's real price is units × the service's market rate × the
+  assigned machine's multiplier (0 on a machine the borrower has rented). On verified completion
+  the sum of real prices is spent and paid to the lenders, and the rest is refunded.
 - **Platform job:** each verified task earns the machine owner `PLATFORM_REWARD_PER_TASK`.
+- **Rental:** the booked hours are reserved; at the end the minutes used are spent and paid to the
+  owner, and the rest refunded (`reserve/spend/earn/refund:rental:…` keys).
 - On a verification failure, exhausted retries or cancellation, the job is refunded instead.
 
-**Verification.** Sum of squares is checked exactly against a closed-form result. Benchmark and
-vector jobs are spot-checked by recomputing one random chunk.
+**Verification and reputation.** Each service verifies differently (see [Services](#services)).
+Outputs that fail are not paid and count against the machine's reputation score (0–100, shown in the
+marketplace); verified work raises it.
 
 #### 3. Worker agent (`services/worker-agent`)
 
@@ -192,9 +252,12 @@ Runs on each member's computer and turns it into a compute node.
 |---|---|
 | `main.py` | Command-line entry point (`--key`, `--api-url`, CPU and RAM limits) |
 | `agent.py` | Startup: hardware detection, connection retries, clean shutdown |
-| `communication.py` | REST connect/disconnect, 5-second heartbeats, receiving tasks, applying server config |
-| `hardware.py` | Hardware snapshot and resource-limit checks |
-| `executor.py` | Runs only the three allowlisted workloads |
+| `communication.py` | REST connect/disconnect, 5-second heartbeats, receiving tasks, downloading inputs and uploading outputs |
+| `hardware.py` | Hardware snapshot, capability detection and resource-limit checks |
+| `executor.py` | The built-in maths workloads |
+| `runners.py` | Image batches, video, Blender, transcription and ML training |
+| `sandbox.py` | Runs FFmpeg and Blender, in the `lendr/runner` container when Docker is available |
+| `runner/Dockerfile` | The runner image: Debian with FFmpeg and Blender |
 
 **Worker protocol**
 
@@ -204,7 +267,12 @@ Runs on each member's computer and turns it into a compute node.
 3. The server marks the machine online and pushes `config` (sharing on/off and resource limits).
 4. The worker sends a `heartbeat` every 5 s.
 5. For each `task_assign`, the worker sends either `task_reject` (over its limits) or
-   `task_started`, followed by `task_result` or `task_error`.
+   `task_started`, followed by `task_result` or `task_error`. A file-based task also carries signed
+   download paths for its inputs and an upload token; the worker uploads each output to
+   `POST /api/v1/files?token=…` and lists the returned asset ids in its result.
+
+The connect request reports the machine's **capabilities** (`numpy`, `pillow`, `ffmpeg`,
+`blender`, `whisper`, `gpu`, `docker`), and the scheduler only sends tasks the machine can run.
 
 #### 4. Data model (PostgreSQL)
 
@@ -213,15 +281,24 @@ Runs on each member's computer and turns it into a compute node.
 | `users` | Full name, email, bcrypt `password_hash`, `borrow_unlocked_at` (set once, never cleared) |
 | `credit_accounts` | One row per user: `available`, `reserved`, `lifetime_earned`, `lifetime_spent` |
 | `credit_transactions` | The append-only ledger: type, amount, balances after the movement, unique `idempotency_key` |
-| `nodes` | Machines: owner, name, reported hardware, `status`, `is_lending`, HMAC hash of the connect key, `first_connected_at`, `last_heartbeat` |
-| `jobs` | `execution_mode` (`platform` or `borrow`), optional `target_node_id`, `credit_cost`, timings, result |
-| `tasks` | The chunks of a job: assigned node, status, input/output, retries, timings |
+| `nodes` | Machines: owner, name, reported hardware, `capabilities`, `status`, `is_lending`, listing (`rate_multiplier`, `hourly_rate`, `visibility`, `circle_id`, `accepted_workloads`), reputation counters, HMAC hash of the connect key |
+| `jobs` | `workload_type`, `title`, input `asset_id`, `unit_price`, `max_rate`, `speed`, `circle_id`, `phase`, private `state`, `credit_cost` (reserved), `credit_spent`, timings, result |
+| `tasks` | The chunks of a job: `phase`, `units`, `price`, `requires`, per-task timeout, excluded owner, assigned node, status, input/output, retries |
+| `assets` | Stored files: owner, job, task, kind (input, output, internal, result, preview), name, size, SHA-256 |
+| `rentals` | Machine, renter, owner, hours, hourly rate, reserved and charged credits, status, start and end |
+| `circles`, `circle_members` | Friend circles with an invite code, and their members |
 | `notifications`, `user_settings`, `lendr_schema` | Notifications, per-user resource limits, schema version |
 
 ### Security
 
-- Workers execute only three allowlisted workloads, and inputs are bounds-checked on both the server
-  and the worker.
+- Workers run only LendR's built-in workloads; tasks carry parameters, never commands or code.
+  Blender runs with scripts in the scene disabled, and Blender and FFmpeg run in the runner
+  container (no network, read-only filesystem, all capabilities dropped, process limit, only the
+  task's folder mounted) when Docker is available. Natively, Blender is offered only if the owner
+  opts in (`LENDR_ALLOW_NATIVE_BLENDER`).
+- Files move through HMAC-signed URLs that expire; a worker can only upload outputs for a task that
+  is currently assigned to its machine, and only those files count as the task's output.
+- ML validation data never leaves the coordinator, so lenders can't tune results to it.
 - Connect keys are random 32-byte tokens, stored as HMAC-SHA256 hashes with a server-side pepper.
   Rotating a key disconnects the old worker.
 - Passwords are hashed with bcrypt; sessions use JWTs.
@@ -296,6 +373,11 @@ Settings are read from environment variables. Docker Compose picks them up from 
 | `PLATFORM_TASK_INTERVAL_SECONDS` | `5` | Minimum gap between contribution tasks for one machine |
 | `API_PORT`, `WEB_PORT` | `8000`, `3000` | Ports published by Docker Compose |
 | `LENDR_CONNECT_KEY` | empty | Connect key for the Compose `worker` service |
+| `STORAGE_DIR` | `./data/storage` | Where job files are stored (`/data/storage`, a volume, in Docker) |
+| `MAX_UPLOAD_MB` | `2048` | Largest input file a member can upload |
+| `MAX_RENTAL_HOURS` | `72` | Longest rental that can be booked |
+| `LENDR_SANDBOX` (worker) | `auto` | `auto`: use the runner container when available; `docker`: require it; `native`: never use Docker |
+| `LENDR_ALLOW_NATIVE_BLENDER` (worker) | `false` | Offer Blender rendering without the container |
 
 ## Development and tests
 
@@ -311,10 +393,18 @@ docker compose -f infrastructure/docker-compose.yml up -d
 The Vite dev server proxies `/api` and `/ws` to the API. Workers started with `start-worker.ps1`
 connect to the API directly on port 8000.
 
+To let a machine run Blender (and FFmpeg) in the sandbox, build the runner image on it once:
+
+```bash
+docker build -t lendr/runner:latest services/worker-agent/runner
+```
+
+Transcription needs `pip install faster-whisper` on the lending machine.
+
 Run the tests from the repository root, with each Python service's dependencies installed:
 
 ```bash
-(cd services/api && python -m pytest -q)            # API, including an end-to-end multi-user test
+(cd services/api && python -m pytest -q)            # API, including end-to-end tests with real workers
 (cd services/worker-agent && python -m pytest -q)   # worker
 (cd apps/web && npm test && npm run build)          # dashboard
 ```
@@ -323,18 +413,18 @@ The API tests use SQLite by default. The concurrency tests need PostgreSQL and a
 otherwise. To run them, start a throwaway database (it is wiped before every test):
 
 ```bash
-docker run -d --name lendr-testdb -p 55432:5432 \
+docker run -d --name lendr-testdb -p 15432:5432 \
   -e POSTGRES_USER=lendr -e POSTGRES_PASSWORD=test -e POSTGRES_DB=lendr_test postgres:16-alpine
 cd services/api
-TEST_DATABASE_URL=postgresql+asyncpg://lendr:test@localhost:55432/lendr_test python -m pytest -q
+TEST_DATABASE_URL=postgresql+asyncpg://lendr:test@localhost:15432/lendr_test python -m pytest -q
 ```
 
 ### Project layout
 
 ```
 apps/web/               React, TypeScript, Vite and Tailwind dashboard
-services/api/           FastAPI coordinator: REST API, WebSockets, scheduler, credit ledger
-services/worker-agent/  Python worker that runs on members' computers
+services/api/           FastAPI coordinator: REST API, WebSockets, scheduler, workloads, ledger, storage
+services/worker-agent/  Python worker that runs on members' computers (runner/ holds the sandbox image)
 deploy/                 Caddy configuration for production
 infrastructure/         PostgreSQL and Redis for local development
 ```
@@ -395,8 +485,15 @@ LendR is an early version. Before relying on it with real users, be aware that:
 - **Single API instance.** The scheduler and WebSocket hub run in one process. The ledger stays
   correct with several instances (row locks and unique keys), but dispatch and live events assume one.
 - **Contribution-task rewards are platform-funded and uncapped**, with no anti-farming limit.
-- **CPU only.** GPUs are detected and listed, but every workload runs on the CPU.
-- **Spot-check verification** for benchmark and vector jobs, and no reputation system.
+- **GPU use is limited.** Blender (Cycles) and Whisper use an NVIDIA GPU when present; video
+  encoding and ML training run on the CPU. AMD and Apple GPUs aren't used in the container.
+- **Verification is sampled**, not exhaustive, for Blender, transcription and the maths spot checks;
+  video encoding checks lengths but not picture quality.
+- **Local file storage.** Files live on the API server's disk (one instance). An S3/MinIO backend and
+  automatic clean-up of old job files aren't implemented yet.
+- **Untested here:** Blender rendering and Whisper transcription. Their coordinator logic is
+  tested with simulated outputs, but the runner image and those tools weren't run end to end.
+- **Uploads pass through the API** and nginx, so very large files depend on the server's upload speed.
 - **Logout is client-side.** JWTs aren't revoked on the server, and there is no email verification
   or password reset.
 - **Platform job rows accumulate**; there's no cleanup job yet.

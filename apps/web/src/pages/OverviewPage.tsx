@@ -1,12 +1,19 @@
 import { Link } from 'react-router-dom';
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { Activity, ArrowRight, Cpu, Plus } from 'lucide-react';
+import { Activity, ArrowRight, Box, Cpu, Film, FlaskConical, Image as ImageIcon, Plus } from 'lucide-react';
 import { Button, Card, CardHeader, EmptyState, ErrorState, LoadingBlock, Stat } from '@/components/ui';
 import { ContributionJourney, MachineBadges } from '@/components/domain';
 import { useApi } from '@/hooks/useApi';
 import { endpoints } from '@/lib/api';
 import { tokenColor } from '@/lib/utils';
 import { ago, bytes, credits, duration } from '@/lib/format';
+
+const QUICK = [
+  { to: '/jobs/new/video_transcode', icon: Film, title: 'Encode a video', text: 'H.264 / H.265 in minutes' },
+  { to: '/jobs/new/blender_render', icon: Box, title: 'Render in Blender', text: 'Frames on many GPUs' },
+  { to: '/jobs/new/image_batch', icon: ImageIcon, title: 'Process photos', text: 'Resize and convert in bulk' },
+  { to: '/jobs/new/ml_sweep', icon: FlaskConical, title: 'Train models', text: 'Sweeps and distributed runs' },
+];
 
 export function OverviewPage() {
   const summary = useApi(endpoints.credits);
@@ -19,6 +26,19 @@ export function OverviewPage() {
 
   return (
     <div className="space-y-6">
+      {/* Quick start: the most used services */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {QUICK.map(({ to, icon: Icon, title, text }) => (
+          <Link key={to} to={to} className="group flex items-start gap-3 rounded-lg border border-line bg-card p-4 transition-colors hover:border-accent/50">
+            <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-accent/25 bg-accent/10 text-accent"><Icon className="h-4 w-4" /></span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium text-fg">{title}</span>
+              <span className="block truncate text-xs text-muted">{text}</span>
+            </span>
+          </Link>
+        ))}
+      </div>
+
       {/* A. Credit balance */}
       <Card>
         <CardHeader title="Credit balance" action={<Link to="/credits" className="text-xs text-accent hover:underline">View history</Link>} />

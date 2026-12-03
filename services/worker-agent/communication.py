@@ -2,15 +2,19 @@
 
 import asyncio
 import json
+import shutil
+import tempfile
+from pathlib import Path
 from typing import Any, Callable, Optional
 
 import httpx
 import websockets
 
-from executor import execute_task
+from config import WorkerSettings
+from executor import ALLOWED_WORKLOADS, execute_task
 from hardware import check_resource_limits, collect_hardware_snapshot
 
-WORKER_VERSION = "1.0.0"
+WORKER_VERSION = "2.0.0"
 
 
 class AuthError(Exception):
@@ -163,7 +167,10 @@ class WorkerCommunicationClient:
         if on_event:
             on_event(f"Running {workload_type} task {task_id[:8]}")
         try:
-            output = await asyncio.to_thread(execute_task, workload_type, msg["input_data"])
+            if workload_type in ALLOWED_WORKLOADS:
+                output = await asyncio.to_thread(execute_task, workload_type, msg["input_data"])
+            else:
+                output = await self._run_file_task(msg, on_event)
             await ws.send(json.dumps({"type": "task_result", "task_id": task_id, "output_data": output}))
             self.tasks_completed += 1
             if on_event:
@@ -174,6 +181,49 @@ class WorkerCommunicationClient:
                 on_event(f"Task {task_id[:8]} failed: {exc}")
         finally:
             self.current_workload = None
+
+    async def _run_file_task(self, msg: dict, on_event: Optional[Callable[[str], None]]) -> dict:
+        """Download the task's input files, run it in a scratch folder, upload outputs."""
+        import runners
+
+        cfg = WorkerSettings()
+        base = Path(cfg.work_dir) if cfg.work_dir else None
+        if base is not None:
+            base.mkdir(parents=True, exist_ok=True)
+        workdir = Path(tempfile.mkdtemp(prefix="lendr-task-", dir=base))
+        timeout = int(msg.get("timeout_seconds") or 3600)
+        try:
+            inputs: dict[str, Path] = {}
+            async with httpx.AsyncClient(base_url=self.api_url, timeout=httpx.Timeout(60.0, read=600.0)) as client:
+                for name, path in (msg.get("downloads") or {}).items():
+                    safe = "".join(c for c in name if c.isalnum() or c in "-_") or "input"
+                    dest = workdir / f"in-{safe}"
+                    async with client.stream("GET", path) as resp:
+                        resp.raise_for_status()
+                        with open(dest, "wb") as fh:
+                            async for chunk in resp.aiter_bytes(1024 * 1024):
+                                fh.write(chunk)
+                    inputs[name] = dest
+                if on_event:
+                    on_event(f"Downloaded {len(inputs)} input file(s); running {msg['workload_type']}")
+                output, uploads = await asyncio.to_thread(
+                    runners.run, msg["workload_type"], msg["input_data"], inputs, workdir, timeout
+                )
+                files: dict[str, str] = {}
+                for name, (path, filename) in uploads.items():
+                    with open(path, "rb") as fh:
+                        resp = await client.post(
+                            msg.get("upload_path", "/api/v1/files"),
+                            params={"token": msg["upload_token"]},
+                            data={"name": name},
+                            files={"file": (filename, fh, "application/octet-stream")},
+                        )
+                    resp.raise_for_status()
+                    files[name] = resp.json()["asset_id"]
+            output["files"] = files
+            return output
+        finally:
+            shutil.rmtree(workdir, ignore_errors=True)
 
     def _apply_config(self, msg: dict, on_event: Optional[Callable[[str], None]]) -> None:
         self.is_sharing = bool(msg.get("is_lending", False))

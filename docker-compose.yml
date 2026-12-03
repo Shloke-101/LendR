@@ -42,6 +42,8 @@ services:
       APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lendr}:${POSTGRES_PASSWORD:-lendr_dev_password}@postgres:5432/${POSTGRES_DB:-lendr}
       REDIS_URL: redis://redis:6379/0
+      STORAGE_DIR: /data/storage
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-2048}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-only-change-me-use-a-long-random-string}
       NODE_TOKEN_PEPPER: ${NODE_TOKEN_PEPPER:-dev-only-change-node-pepper}
       CORS_ORIGINS: http://localhost:${WEB_PORT:-3000}
@@ -51,6 +53,8 @@ services:
       PLATFORM_TASKS_ENABLED: ${PLATFORM_TASKS_ENABLED:-true}
     ports:
       - "${API_PORT:-8000}:8000"
+    volumes:
+      - api_storage:/data/storage
     depends_on:
       postgres:
         condition: service_healthy
@@ -82,3 +86,4 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  api_storage:

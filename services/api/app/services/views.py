@@ -10,10 +10,10 @@ from app.models.credits import CreditTransaction
 from app.models.job import Job
 from app.models.node import Node
 from app.models.task import Task
-from app.scheduler.dispatcher import WORKLOAD_LABELS
 from app.schemas.job import JobDetailOut, JobOut, TaskOut
 from app.schemas.machine import MachineOut, MarketplaceMachineOut
 from app.services.ws_hub import hub
+from app.workloads import REGISTRY, workload_title
 
 
 async def machine_stats(db: AsyncSession, node_ids: list[str]) -> dict[str, tuple[int, int]]:
@@ -62,6 +62,15 @@ def machine_out(node: Node, stats: tuple[int, int] = (0, 0)) -> MachineOut:
         created_at=node.created_at,
         tasks_completed=stats[0],
         credits_earned=stats[1],
+        capabilities=list(node.capabilities or []),
+        rate_multiplier=node.rate_multiplier,
+        hourly_rate=node.hourly_rate,
+        visibility=node.visibility,
+        circle_id=node.circle_id,
+        accepted_workloads=node.accepted_workloads,
+        reputation=node.reputation,
+        verified_tasks=node.verified_tasks,
+        failed_verifications=node.failed_verifications,
     )
 
 
@@ -74,7 +83,14 @@ def is_listed(node: Node) -> bool:
     )
 
 
-def marketplace_out(node: Node, tasks_completed: int, viewer_id: str) -> MarketplaceMachineOut:
+def marketplace_out(
+    node: Node,
+    tasks_completed: int,
+    viewer_id: str,
+    *,
+    renter_id: str | None = None,
+    circle_name: str | None = None,
+) -> MarketplaceMachineOut:
     listed = is_listed(node)
     busy = node.status == "busy"
     idle_cores = round(node.cpu_cores * max(0.0, 100.0 - node.cpu_usage) / 100.0)
@@ -96,6 +112,17 @@ def marketplace_out(node: Node, tasks_completed: int, viewer_id: str) -> Marketp
         credits_per_task=get_settings().borrow_credits_per_task,
         tasks_completed=tasks_completed,
         is_own=node.user_id == viewer_id,
+        capabilities=list(node.capabilities or []),
+        rate_multiplier=node.rate_multiplier,
+        hourly_rate=node.hourly_rate,
+        rentable=node.hourly_rate is not None and listed and renter_id is None,
+        rented=renter_id is not None,
+        rented_by_you=renter_id == viewer_id,
+        reputation=node.reputation,
+        verified_tasks=node.verified_tasks,
+        visibility=node.visibility,
+        circle_name=circle_name,
+        accepted_workloads=node.accepted_workloads,
     )
 
 
@@ -119,17 +146,26 @@ async def public_ids(db: AsyncSession, node_ids: set[str]) -> dict[str, str]:
 
 def job_out(job: Job, pids: dict[str, str]) -> JobOut:
     assigned = sorted({pids[t.assigned_node_id] for t in job.tasks if t.assigned_node_id in pids})
+    workload = REGISTRY.get(job.workload_type)
     return JobOut(
         id=job.id,
+        title=job.title or workload_title(job.workload_type),
         workload_type=job.workload_type,
-        workload_title=WORKLOAD_LABELS.get(job.workload_type, job.workload_type),
+        workload_title=workload_title(job.workload_type),
+        category=workload.category if workload else "",
         status=job.status,
+        phase=job.phase,
         total_tasks=job.total_tasks,
         completed_tasks=job.completed_tasks,
         input_params=job.input_params,
         result_data=job.result_data,
         error_message=job.error_message,
         credit_cost=job.credit_cost,
+        credit_spent=job.credit_spent,
+        unit_price=job.unit_price,
+        max_rate=job.max_rate,
+        speed=job.speed,
+        circle_id=job.circle_id,
         target_machine_public_id=pids.get(job.target_node_id or ""),
         assigned_machines=assigned,
         created_at=job.created_at,
@@ -147,6 +183,9 @@ def job_detail_out(job: Job, pids: dict[str, str]) -> JobDetailOut:
                 id=t.id,
                 task_index=t.task_index,
                 status=t.status,
+                phase=t.phase,
+                units=t.units,
+                price=t.price,
                 machine_public_id=pids.get(t.assigned_node_id or ""),
                 input_data=t.input_data,
                 output_data=t.output_data,

@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { ListChecks } from 'lucide-react';
-import { Card, CardHeader, EmptyState, ErrorState, LoadingBlock, PageHeader, Progress, Tabs } from '@/components/ui';
-import { BorrowLocked, JobStatusBadge, SubmitJobForm } from '@/components/domain';
+import { Link, useNavigate } from 'react-router-dom';
+import { ListChecks, Plus } from 'lucide-react';
+import { Button, Card, EmptyState, ErrorState, LoadingBlock, PageHeader, Progress, Tabs } from '@/components/ui';
+import { BorrowLocked, JobStatusBadge } from '@/components/domain';
 import { useApi } from '@/hooks/useApi';
 import { endpoints, type JobStatus } from '@/lib/api';
 import { credits, dateTime, duration } from '@/lib/format';
@@ -13,7 +13,6 @@ export function JobsPage() {
   const navigate = useNavigate();
   const jobs = useApi(endpoints.jobs);
   const summary = useApi(endpoints.credits);
-  const workloads = useApi(endpoints.workloads);
   const [filter, setFilter] = useState<Filter>('all');
 
   const counts = useMemo(() => {
@@ -28,22 +27,15 @@ export function JobsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="My Jobs" description="Borrow compute from other members’ machines. Each job is split into tasks, run on peers, verified, and only then paid for." />
+      <PageHeader
+        title="My Jobs"
+        description="Everything you have run on the network. Each job is split into tasks, run on member machines, verified, and only then paid for."
+        action={<Link to="/jobs/new"><Button><Plus className="h-4 w-4" />New job</Button></Link>}
+      />
 
-      <Card>
-        <CardHeader title="Submit a job" description="Runs on any available peer machine. To pick a specific machine, open it in the marketplace." />
-        {summary.loading || workloads.loading ? (
-          <LoadingBlock />
-        ) : summary.error || workloads.error ? (
-          <ErrorState message={summary.error ?? workloads.error ?? ''} onRetry={() => { summary.reload(); workloads.reload(); }} />
-        ) : !summary.data?.borrow_unlocked ? (
-          <BorrowLocked summary={summary.data} />
-        ) : (
-          <div className="p-5">
-            <SubmitJobForm workloads={workloads.data ?? []} summary={summary.data} />
-          </div>
-        )}
-      </Card>
+      {summary.data && !summary.data.borrow_unlocked && (
+        <Card><BorrowLocked summary={summary.data} /></Card>
+      )}
 
       <Card>
         <div className="px-5 pt-3">
@@ -65,7 +57,12 @@ export function JobsPage() {
         ) : jobs.error ? (
           <ErrorState message={jobs.error} onRetry={jobs.reload} />
         ) : visible.length === 0 ? (
-          <EmptyState icon={ListChecks} title={filter === 'all' ? 'No jobs yet' : 'No jobs in this state'} description={filter === 'all' ? 'Jobs you submit will appear here with their status, cost and results.' : undefined} />
+          <EmptyState
+            icon={ListChecks}
+            title={filter === 'all' ? 'No jobs yet' : 'No jobs in this state'}
+            description={filter === 'all' ? 'Encode a video, render an animation, process photos or train a model on the network.' : undefined}
+            action={filter === 'all' ? <Link to="/jobs/new"><Button size="sm">Start a job</Button></Link> : undefined}
+          />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -83,17 +80,20 @@ export function JobsPage() {
               <tbody className="divide-y divide-line">
                 {visible.map((j) => (
                   <tr key={j.id} onClick={() => navigate(`/jobs/${j.id}`)} className="cursor-pointer hover:bg-panel/60">
-                    <td className="td">
-                      <p>{j.workload_title}</p>
-                      <p className="font-mono text-xs text-muted">{j.id.slice(0, 8)}</p>
+                    <td className="td max-w-[18rem]">
+                      <p className="truncate">{j.title}</p>
+                      <p className="truncate text-xs text-muted">{j.workload_title}</p>
                     </td>
                     <td className="td"><JobStatusBadge status={j.status} /></td>
                     <td className="td min-w-[8rem]">
                       <Progress value={(j.completed_tasks / j.total_tasks) * 100} tone={j.status === 'completed' ? 'success' : 'accent'} className="h-1.5" />
-                      <p className="mt-1 text-xs tabular-nums text-muted">{j.completed_tasks}/{j.total_tasks} tasks</p>
+                      <p className="mt-1 text-xs tabular-nums text-muted">{j.completed_tasks}/{j.total_tasks} tasks{j.status === 'running' && j.phase ? ` · ${j.phase}` : ''}</p>
                     </td>
                     <td className="td font-mono text-xs text-muted">{j.assigned_machines.join(', ') || (j.target_machine_public_id ? `→ ${j.target_machine_public_id}` : '—')}</td>
-                    <td className="td text-right tabular-nums">{credits(j.credit_cost)}</td>
+                    <td className="td text-right tabular-nums">
+                      {credits(j.status === 'completed' ? j.credit_spent : j.credit_cost)}
+                      <p className="text-xs text-muted">{j.status === 'completed' ? 'paid' : j.status === 'pending' || j.status === 'running' ? 'reserved' : 'refunded'}</p>
+                    </td>
                     <td className="td text-right tabular-nums text-muted">{duration(j.duration_seconds)}</td>
                     <td className="td text-muted">{dateTime(j.created_at)}</td>
                   </tr>

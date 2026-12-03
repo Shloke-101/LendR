@@ -5,7 +5,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from datetime import datetime, timezone
+
+from app.models.circle import CircleMember
 from app.models.credits import CreditTransaction
+from app.models.rental import Rental
 from app.models.job import Job
 from app.models.node import Node
 from app.models.task import Task
@@ -23,9 +27,11 @@ from app.schemas.machine import (
     MachineDetailOut,
     MachineOut,
     MachineTaskOut,
+    ListingUpdate,
     MachineWithKey,
     SharingUpdate,
 )
+from app.workloads import WORKLOAD_TYPES
 from app.services.security import generate_node_token, get_current_user, make_connect_key
 from app.services.views import machine_out, machine_stats
 from app.services.ws_hub import hub
@@ -42,6 +48,20 @@ async def _own_node(db: AsyncSession, machine_id: str, user: User) -> Node:
     if node is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Machine not found.")
     return node
+
+
+async def _rented_until(db: AsyncSession, node_ids: list[str]) -> dict[str, datetime]:
+    if not node_ids:
+        return {}
+    now = datetime.now(timezone.utc)
+    out = {}
+    for node_id, ends_at in (
+        await db.execute(select(Rental.node_id, Rental.ends_at).where(Rental.node_id.in_(node_ids), Rental.status == "active"))
+    ).all():
+        ends = ends_at if ends_at.tzinfo else ends_at.replace(tzinfo=timezone.utc)
+        if ends > now:
+            out[node_id] = ends
+    return out
 
 
 async def _broadcast(user_id: str) -> None:
@@ -94,7 +114,13 @@ async def list_my_machines(
         ).scalars()
     )
     stats = await machine_stats(db, [n.id for n in nodes])
-    return [machine_out(n, stats.get(n.id, (0, 0))) for n in nodes]
+    rented = await _rented_until(db, [n.id for n in nodes])
+    out = []
+    for n in nodes:
+        m = machine_out(n, stats.get(n.id, (0, 0)))
+        m.rented_until = rented.get(n.id)
+        out.append(m)
+    return out
 
 
 @router.get("/{machine_id}", response_model=MachineDetailOut)
@@ -137,7 +163,49 @@ async def get_machine(
         )
         for t, j in rows
     ]
-    return MachineDetailOut(**machine_out(node, stats[node.id]).model_dump(), recent_tasks=recent)
+    base = machine_out(node, stats[node.id])
+    base.rented_until = (await _rented_until(db, [node.id])).get(node.id)
+    return MachineDetailOut(**base.model_dump(), recent_tasks=recent)
+
+
+@router.put("/{machine_id}/listing", response_model=MachineOut)
+async def update_listing(
+    machine_id: str,
+    payload: ListingUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Set the machine's price, hourly rental rate, who may use it and what it accepts."""
+    node = await _own_node(db, machine_id, current_user)
+    if payload.visibility == "circle":
+        if not payload.circle_id:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Choose a circle to share with.")
+        member = (
+            await db.execute(
+                select(CircleMember.id).where(
+                    CircleMember.circle_id == payload.circle_id, CircleMember.user_id == current_user.id
+                )
+            )
+        ).first()
+        if member is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You are not a member of that circle.")
+    accepted = None
+    if payload.accepted_workloads is not None:
+        unknown = [w for w in payload.accepted_workloads if w not in WORKLOAD_TYPES]
+        if unknown:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Unknown workload types: {', '.join(unknown)}")
+        accepted = sorted(set(payload.accepted_workloads))
+    node.rate_multiplier = round(payload.rate_multiplier, 2)
+    node.hourly_rate = payload.hourly_rate
+    node.visibility = payload.visibility
+    node.circle_id = payload.circle_id if payload.visibility == "circle" else None
+    node.accepted_workloads = accepted
+    await db.commit()
+    await db.refresh(node)
+    await _broadcast(current_user.id)
+    scheduler.trigger()
+    stats = await machine_stats(db, [node.id])
+    return machine_out(node, stats[node.id])
 
 
 @router.post("/{machine_id}/sharing", response_model=MachineOut)
