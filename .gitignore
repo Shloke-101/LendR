@@ -37,3 +37,7 @@ Thumbs.db
 # Build metadata
 *.tsbuildinfo
 services/api/data/
+
+# Worker downloaded from a running stack (source lives in services/worker-agent)
+/lendr-worker/
+/lendr-worker.zip
