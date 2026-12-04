@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, Lock } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { Alert, Badge, Button, CopyBlock, Progress } from '@/components/ui';
 import type { CreditSummary, JobStatus, Machine, TxType } from '@/lib/api';
 import { credits } from '@/lib/format';
@@ -65,37 +65,27 @@ export function ContributionJourney({ summary, compact }: { summary: CreditSumma
   const pct = summary.progress_percent;
   if (summary.borrow_unlocked) {
     return (
-      <div className="flex items-start gap-3">
-        <div className="rounded-md border border-success/30 bg-success/10 p-2">
-          <CheckCircle2 className="h-4 w-4 text-success" />
-        </div>
-        <div>
-          <p className="text-sm font-semibold text-fg">Borrowing unlocked</p>
-          <p className="mt-0.5 text-sm text-muted">
-            You earned {credits(summary.unlock_threshold)} credits by contributing compute. Borrowing stays unlocked
-            even when you spend your credits.
-          </p>
-        </div>
-      </div>
+      <p className="flex items-center gap-2 text-sm text-fg">
+        <CheckCircle2 className="h-4 w-4 text-success" /> You can borrow now.
+      </p>
     );
   }
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-sm font-semibold text-fg">Your contribution journey</p>
+        <p className="text-sm font-semibold text-fg">Progress to borrowing</p>
         <p className="text-sm tabular-nums text-muted">
           <span className="font-semibold text-fg">{credits(summary.lifetime_earned)}</span> / {credits(summary.unlock_threshold)} credits
         </p>
       </div>
       <Progress value={pct} className="mt-3" />
       <div className="mt-2 flex justify-between text-xs text-muted">
-        <span>{pct.toFixed(0)}% complete</span>
-        <span>{credits(summary.remaining_to_unlock)} credits remaining</span>
+        <span>{pct.toFixed(0)}%</span>
+        <span>{credits(summary.remaining_to_unlock)} to go</span>
       </div>
       {!compact && (
         <p className="mt-3 text-sm text-muted">
-          Contribute your unused computing power to unlock the ability to borrow resources from the LendR network.
-          Each verified task your machine completes earns {credits(summary.platform_reward_per_task)} credits.
+          Share your machine to earn credits. You need {credits(summary.unlock_threshold)} before you can borrow.
         </p>
       )}
     </div>
@@ -104,17 +94,14 @@ export function ContributionJourney({ summary, compact }: { summary: CreditSumma
 
 export function BorrowLocked({ summary }: { summary: CreditSummary | null }) {
   return (
-    <div className="flex flex-col items-center px-6 py-8 text-center">
-      <div className="mb-3 rounded-lg border border-line bg-panel p-2.5">
-        <Lock className="h-5 w-5 text-muted" />
-      </div>
-      <p className="text-sm font-medium">Borrowing is locked</p>
+    <div className="state py-6">
+      <p className="text-sm font-medium">You can&apos;t borrow yet</p>
       <p className="mt-1 max-w-md text-sm text-muted">
-        Earn {credits(summary?.unlock_threshold ?? 1000)} credits by sharing your machine to unlock borrowing.
-        {summary && ` You have earned ${credits(summary.lifetime_earned)} so far.`}
+        Earn {credits(summary?.unlock_threshold ?? 1000)} credits by sharing your machine first.
+        {summary && ` You have ${credits(summary.lifetime_earned)} so far.`}
       </p>
       {summary && <Progress value={summary.progress_percent} className="mt-4 max-w-xs" />}
-      <Link to="/machines" className="mt-4">
+      <Link to="/machines" className="mt-4 inline-block">
         <Button variant="secondary" size="sm">Share a machine</Button>
       </Link>
     </div>
@@ -147,11 +134,11 @@ export function ConnectInstructions({ connectKey }: { connectKey: string }) {
   ].join('\n');
   return (
     <div className="space-y-4">
-      <Alert tone="warning">Copy this key now. For security it is shown only once. You can generate a new one later.</Alert>
+      <Alert tone="warning">Copy this key now. You won&apos;t see it again (you can make a new one later).</Alert>
       <CopyBlock label="Connect key" value={connectKey} />
       <div>
         <div className="mb-2 flex items-center justify-between">
-          <p className="label mb-0">Run the LendR worker on the computer you want to share</p>
+          <p className="label mb-0">Run this on the computer you want to share</p>
           <div className="flex rounded-md border border-line p-0.5 text-xs">
             {(['windows', 'unix'] as const).map((m) => (
               <button key={m} type="button" onClick={() => setOs(m)} className={cn('rounded px-2 py-0.5', os === m ? 'bg-card text-fg' : 'text-muted')}>
@@ -162,15 +149,12 @@ export function ConnectInstructions({ connectKey }: { connectKey: string }) {
         </div>
         <CopyBlock value={os === 'windows' ? windows : unix} />
         <p className="mt-2 text-xs text-muted">
-          Needs Python 3.11 or newer.{' '}
-          <a href={zip} className="text-accent hover:underline">Download the worker</a> manually if you prefer;
-          it includes a README.
+          Needs Python 3.11+. Or just <a href={zip} className="underline">download the worker</a>.
         </p>
       </div>
       <ol className="space-y-1.5 text-sm text-muted">
-        <li><span className="text-fg">1.</span> The machine shows <span className="text-success">Online</span> once the worker connects and sends heartbeats.</li>
-        <li><span className="text-fg">2.</span> Turn on <span className="text-accent">Sharing</span> to list it in the marketplace and start earning.</li>
-        <li><span className="text-fg">3.</span> The worker runs only LendR's built-in, verified tasks, never arbitrary code.</li>
+        <li>1. Wait till it says <span className="text-success">Online</span>.</li>
+        <li>2. Turn on <span className="text-fg">Sharing</span> to start earning.</li>
       </ol>
     </div>
   );

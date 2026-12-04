@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Coins } from 'lucide-react';
 import { Button, Card, CardHeader, EmptyState, ErrorState, LoadingBlock, PageHeader, Stat, Tabs } from '@/components/ui';
 import { ContributionJourney, TxTypeBadge } from '@/components/domain';
 import { useApi } from '@/hooks/useApi';
@@ -20,7 +19,7 @@ export function CreditsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Credits" description="Every change to your balance, and why it happened. Credits move only when verified work is settled." />
+      <PageHeader title="Credits" />
 
       <Card>
         {summary.loading ? (
@@ -31,11 +30,11 @@ export function CreditsPage() {
           <div className="grid grid-cols-1 gap-6 p-5 lg:grid-cols-[1.2fr_1fr]">
             <div className="grid grid-cols-2 gap-5 sm:grid-cols-4">
               <Stat label="Available" value={credits(s.available)} />
-              <Stat label="Reserved" value={credits(s.reserved)} hint="Held for running jobs" />
-              <Stat label="Lifetime earned" value={credits(s.lifetime_earned)} />
-              <Stat label="Lifetime spent" value={credits(s.lifetime_spent)} />
+              <Stat label="On hold" value={credits(s.reserved)} />
+              <Stat label="Earned" value={credits(s.lifetime_earned)} />
+              <Stat label="Spent" value={credits(s.lifetime_spent)} />
             </div>
-            <div className="rounded-md border border-line bg-bg p-4">
+            <div>
               <ContributionJourney summary={s} compact />
             </div>
           </div>
@@ -44,8 +43,8 @@ export function CreditsPage() {
 
       <Card>
         <CardHeader
-          title="Transaction history"
-          description={s ? `Earn ${s.platform_reward_per_task} credits per verified network task. Borrowing costs ${s.borrow_credits_per_task} credits per task.` : undefined}
+          title="History"
+          
         />
         <div className="px-5 pt-2">
           <Tabs
@@ -65,7 +64,7 @@ export function CreditsPage() {
         ) : txs.error ? (
           <ErrorState message={txs.error} onRetry={txs.reload} />
         ) : !page?.items.length ? (
-          <EmptyState icon={Coins} title="No transactions yet" description="Share a machine and your first earnings will appear here." action={<Link to="/machines"><Button size="sm" variant="secondary">Go to My Machines</Button></Link>} />
+          <EmptyState title="Nothing yet." action={<Link to="/machines"><Button size="sm" variant="secondary">Go to My Machines</Button></Link>} />
         ) : (
           <>
             <div className="overflow-x-auto">

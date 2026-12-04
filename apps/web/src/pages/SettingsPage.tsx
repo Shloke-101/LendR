@@ -3,6 +3,7 @@ import { Alert, Badge, Button, Card, CardHeader, ErrorState, Field, LoadingBlock
 import { useApi } from '@/hooks/useApi';
 import { endpoints, errorMessage } from '@/lib/api';
 import { credits, date } from '@/lib/format';
+import { SITE } from '@/lib/site';
 import { toast, useSession } from '@/lib/store';
 
 function ProfileCard() {
@@ -147,7 +148,7 @@ function LimitsCard() {
 
   return (
     <Card>
-      <CardHeader title="Resource limits" description="Your machines decline new tasks while usage is above these limits. Applied live to connected workers." />
+      <CardHeader title="Limits" description="Your machines stop taking work above these." />
       {loading ? (
         <LoadingBlock />
       ) : error ? (
@@ -177,13 +178,46 @@ function LimitsCard() {
   );
 }
 
+function AboutCard() {
+  const rows: [string, React.ReactNode][] = [
+    ['Version', <span className="font-mono">v{SITE.version}</span>],
+    ['Source code', <a href={SITE.repoUrl} target="_blank" rel="noreferrer" className="link">github.com/Shloke-101/LendR</a>],
+    ['Feedback', <a href={SITE.issuesUrl} target="_blank" rel="noreferrer" className="link">Open an issue</a>],
+  ];
+  return (
+    <Card>
+      <CardHeader title="About LendR" />
+      <div className="grid gap-6 p-5 lg:grid-cols-[1.2fr_1fr]">
+        <div>
+          <p className="text-sm leading-relaxed text-muted">
+            LendR is designed, built and maintained by{' '}
+            <a href={SITE.authorUrl} target="_blank" rel="noreferrer" className="link">{SITE.author}</a>, a student developer, as an
+            independent project. Everything here, from the scheduler and verification pipeline to the worker agent and this
+            dashboard, is written and run by one person.
+          </p>
+          <p className="mt-3 text-sm leading-relaxed text-muted">Bug reports and suggestions are always welcome.</p>
+        </div>
+        <dl className="divide-y divide-line text-sm">
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex items-center justify-between gap-4 py-2 first:pt-0">
+              <dt className="text-muted">{k}</dt>
+              <dd className="text-fg">{v}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+    </Card>
+  );
+}
+
 export function SettingsPage() {
   return (
     <div className="space-y-6">
-      <PageHeader title="Settings" description="Your profile, password and how much of your machines LendR may use." />
+      <PageHeader title="Settings" />
       <ProfileCard />
       <LimitsCard />
       <PasswordCard />
+      <AboutCard />
     </div>
   );
 }

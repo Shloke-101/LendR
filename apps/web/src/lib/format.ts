@@ -52,14 +52,14 @@ export function duration(seconds: number | null | undefined): string {
 
 export const WORKLOAD_LABEL: Record<string, string> = {
   video_transcode: 'Video encoding',
-  blender_render: '3D rendering (Blender)',
-  image_batch: 'Image batch processing',
-  audio_transcribe: 'Speech-to-text transcription',
-  ml_sweep: 'Model training: sweep',
-  ml_distributed: 'Model training: distributed',
-  parallel_sum_squares: 'Mathematical computation',
+  blender_render: 'Blender rendering',
+  image_batch: 'Photo batch',
+  audio_transcribe: 'Speech to text',
+  ml_sweep: 'Train models (try settings)',
+  ml_distributed: 'Train models (many machines)',
+  parallel_sum_squares: 'Maths test',
   cpu_benchmark: 'CPU benchmark',
-  batch_numerical: 'Batch vector calculation',
+  batch_numerical: 'Vector maths',
 };
 
 export function rate(multiplier: number): string {

@@ -51,9 +51,9 @@ export function AddMachineDialog({ open, onClose }: { open: boolean; onClose: ()
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <p className="text-sm text-muted">
-            Registering creates a secure connect key. The machine shows as online only when the LendR worker is running on it.
+            Give it a name. You&apos;ll get a key to connect it.
           </p>
-          <Field label="Machine name" hint="Only you see this name. Other members see an anonymous ID." htmlFor="machine-name">
+          <Field label="Machine name" hint="Only you see this." htmlFor="machine-name">
             <input id="machine-name" className="input" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} placeholder="Home desktop" autoFocus />
           </Field>
           {error && <Alert tone="error">{error}</Alert>}
@@ -90,13 +90,6 @@ export function SharingToggle({ machine }: { machine: Machine }) {
   );
 }
 
-const HOW_IT_WORKS = [
-  ['Register', 'Add a machine to get a one-time connect key.'],
-  ['Connect', 'Run the LendR worker with the key. It reports hardware and sends heartbeats.'],
-  ['Share', 'Turn on sharing. Your machine is listed in the marketplace and starts receiving verified tasks.'],
-  ['Earn', 'Each verified task earns credits. 1,000 lifetime credits unlocks borrowing.'],
-];
-
 export function MachinesPage() {
   const [params, setParams] = useSearchParams();
   const [adding, setAdding] = useState(params.get('add') === '1');
@@ -111,7 +104,6 @@ export function MachinesPage() {
     <div>
       <PageHeader
         title="My Machines"
-        description="Connect your computers to LendR and contribute their unused CPU and RAM."
         action={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add machine</Button>}
       />
       <AddMachineDialog open={adding} onClose={close} />
@@ -122,18 +114,14 @@ export function MachinesPage() {
         <Card><ErrorState message={error} onRetry={reload} /></Card>
       ) : !data?.length ? (
         <Card>
-          <EmptyState icon={Cpu} title="Connect your first machine" description="It takes about two minutes." action={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add machine</Button>} />
-          <div className="grid gap-px border-t border-line bg-line sm:grid-cols-4">
-            {HOW_IT_WORKS.map(([t, d], i) => (
-              <div key={t} className="bg-card p-4">
-                <p className="text-sm font-medium"><span className="text-muted">{i + 1}.</span> {t}</p>
-                <p className="mt-1 text-xs text-muted">{d}</p>
-              </div>
-            ))}
-          </div>
+          <EmptyState
+            icon={Cpu}
+            title="No machines yet."
+            description="Add a computer, run the worker on it, and turn on sharing. You earn credits for every verified task it completes."
+            action={<Button onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Add machine</Button>} />
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="stagger grid grid-cols-1 gap-4 md:grid-cols-2">
           {data.map((m) => (
             <Card key={m.id} className="flex flex-col">
               <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">

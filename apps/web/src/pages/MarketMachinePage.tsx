@@ -75,18 +75,18 @@ export function MarketMachinePage() {
         </Card>
 
         <Card>
-          <CardHeader title="Run a job on this machine" description="The job runs only here, at this machine's price. Credits are reserved now and paid only when the result checks out." />
+          <CardHeader title="Run a job here" />
           {workloads.loading ? (
             <LoadingBlock />
           ) : services.length === 0 ? (
-            <div className="p-5 text-sm text-muted">This machine accepts only the built-in network tasks right now.</div>
+            <div className="p-5 text-sm text-muted">This machine isn&apos;t taking jobs right now.</div>
           ) : (
             <ul className="divide-y divide-line">
               {services.map((w) => (
                 <li key={w.workload_type}>
                   <Link
                     to={m.listed && !m.is_own ? `/jobs/new/${w.workload_type}?machine=${m.id}` : '#'}
-                    className={`flex items-center gap-3 px-5 py-3 ${m.listed && !m.is_own ? 'hover:bg-panel/60' : 'pointer-events-none opacity-60'}`}
+                    className={`flex items-center gap-3 px-5 py-3 ${m.listed && !m.is_own ? 'transition-colors duration-fast hover:bg-card' : 'pointer-events-none opacity-60'}`}
                   >
                     <ServiceIcon icon={w.icon} className="h-9 w-9" />
                     <div className="min-w-0 flex-1">

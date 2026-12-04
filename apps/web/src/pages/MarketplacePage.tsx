@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Clock, Lock, Store } from 'lucide-react';
-import { Alert, Badge, Button, Card, EmptyState, ErrorState, LoadingBlock, PageHeader, Tabs } from '@/components/ui';
+import { Clock, Store } from 'lucide-react';
+import { Alert, Badge, Button, Card, EmptyState, ErrorState, LoadingBlock, PageHeader, Stat, Tabs } from '@/components/ui';
 import { CapabilityChips, PriceTag, RentDialog, Reputation, ServiceCard, TrustNote } from '@/components/market';
 import { useApi } from '@/hooks/useApi';
 import { endpoints, type MarketMachine } from '@/lib/api';
 import { ago, bytes, CAPABILITY_LABEL, credits } from '@/lib/format';
 import { useSession } from '@/lib/store';
+import { cn } from '@/lib/utils';
 
 type View = 'services' | 'machines';
 const CATEGORY_ORDER = ['Video & 3D', 'Photos & images', 'Audio & AI', 'Machine learning', 'Benchmarks & maths'];
@@ -20,28 +21,29 @@ export function MarketplacePage() {
   return (
     <div>
       <PageHeader
-        title="Compute Marketplace"
-        description="Rent spare computing power from other members for video, 3D, AI and data jobs. Every result is verified before anyone is paid."
+        title="Marketplace"
+        description="Use other people's computers to get your work done."
       />
 
-      <div className="mb-5 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line sm:grid-cols-4">
+      <div className="card mb-6 grid grid-cols-2 overflow-hidden sm:grid-cols-4">
         {[
           ['Machines online', network.data?.connected_machines],
           ['Sharing now', network.data?.sharing_machines],
           ['Idle CPU threads', network.data?.available_cores],
-          ['Jobs done (24 h)', network.data?.completed_jobs_24h],
-        ].map(([label, value]) => (
-          <div key={label as string} className="bg-card px-4 py-3">
-            <p className="text-xs text-muted">{label}</p>
-            <p className="mt-0.5 text-xl font-semibold tabular-nums">{value ?? '—'}</p>
-          </div>
+          ['Jobs done today', network.data?.completed_jobs_24h],
+        ].map(([label, value], i) => (
+          <Stat
+            key={label as string}
+            className={cn('border-line px-5 py-4', i % 2 === 0 && 'border-r', i < 2 && 'border-b sm:border-b-0', i === 1 && 'sm:border-r', i === 2 && 'sm:border-r')}
+            label={label as string}
+            value={value ?? '—'}
+          />
         ))}
       </div>
 
       {profile && !profile.borrow_unlocked && (
         <Alert tone="info" className="mb-4">
-          <span className="inline-flex items-center gap-1.5"><Lock className="h-3.5 w-3.5" /> You can browse and get quotes. Borrowing unlocks after you earn 1,000 credits.</span>{' '}
-          <Link to="/machines" className="underline">Share a machine</Link> to start earning.
+          You need 1,000 credits before you can borrow. <Link to="/machines" className="underline">Share a machine</Link> to earn them.
         </Alert>
       )}
 
@@ -80,7 +82,7 @@ function Services() {
           <button
             key={c}
             onClick={() => setCategory(c)}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${category === c ? 'border-accent bg-accent/10 text-accent' : 'border-line text-muted hover:text-fg'}`}
+            className={`h-7 rounded-md border px-2.5 text-xs font-medium transition-colors duration-fast ${category === c ? 'border-line-strong bg-card-hover text-fg' : 'border-line text-muted hover:border-line-strong hover:text-fg'}`}
           >
             {c === 'all' ? 'All services' : c}
           </button>
@@ -89,8 +91,8 @@ function Services() {
       {grouped.map(([cat, list]) =>
         list.length ? (
           <section key={cat}>
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">{cat}</h2>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <h2 className="eyebrow mb-3">{cat}</h2>
+            <div className="stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {list.map((w) => <ServiceCard key={w.workload_type} w={w} />)}
             </div>
           </section>
@@ -171,7 +173,7 @@ function Machines() {
           <EmptyState
             icon={Store}
             title={filtering ? 'No machines match these filters' : 'No machines are being shared right now'}
-            description={filtering ? 'Try loosening the filters.' : 'When another member connects a machine and turns on sharing, it appears here automatically.'}
+            description={filtering ? 'Try fewer filters.' : undefined}
           />
         ) : (
           <div className="overflow-x-auto">
@@ -189,7 +191,7 @@ function Machines() {
               </thead>
               <tbody className="divide-y divide-line">
                 {data.map((m) => (
-                  <tr key={m.id} onClick={() => navigate(`/marketplace/${m.id}`)} className="cursor-pointer hover:bg-panel/60">
+                  <tr key={m.id} onClick={() => navigate(`/marketplace/${m.id}`)} className="cursor-pointer transition-colors duration-fast hover:bg-card">
                     <td className="td">
                       <Link to={`/marketplace/${m.id}`} className="font-mono text-sm text-fg hover:text-accent" onClick={(e) => e.stopPropagation()}>{m.public_id}</Link>
                       <p className="text-xs text-muted">{m.operating_system}{m.circle_name ? ` · ${m.circle_name}` : ''}</p>

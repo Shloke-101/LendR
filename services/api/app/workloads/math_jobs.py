@@ -20,7 +20,7 @@ class _MathWorkload(Workload):
     unit = "task"
     unit_plural = "tasks"
     icon = "sigma"
-    outputs = "A verified numeric result."
+    outputs = "A number, checked."
 
     def price_per_unit(self) -> float:
         return float(get_settings().borrow_credits_per_task)
@@ -48,13 +48,13 @@ class _MathWorkload(Workload):
 
 class SumSquares(_MathWorkload):
     id = "parallel_sum_squares"
-    title = "Mathematical computation"
-    tagline = "Sum of squares over a range, checked exactly."
+    title = "Maths test"
+    tagline = "Adds up squares over a range. Good for testing."
     description = (
-        "Sum of squares over an integer range, split into chunks. Every chunk is checked "
-        "exactly against the closed-form formula."
+        "Adds up the squares of every number in a range, split into chunks. Each chunk is "
+        "checked exactly."
     )
-    verification = "Exact: every chunk checked with a closed-form formula"
+    verification = "Every chunk is checked with a formula"
     fields = [
         Field("start", "Range start", "int", 1, min=0),
         Field("end", "Range end", "int", 2_000_000, min=1),
@@ -65,12 +65,11 @@ class SumSquares(_MathWorkload):
 class CpuBenchmark(_MathWorkload):
     id = "cpu_benchmark"
     title = "CPU benchmark"
-    tagline = "Measure the network's hashing throughput."
+    tagline = "See how fast the machines are."
     description = (
-        "Repeated SHA-256 hashing. Returns a reproducible digest and the measured "
-        "throughput of the machines that ran it."
+        "Hashes the same data over and over and reports how fast it went."
     )
-    verification = "Spot check: the coordinator recomputes one random chunk"
+    verification = "One random chunk is redone to check it"
     icon = "gauge"
     fields = [
         Field("iterations", "Iterations", "int", 200_000, min=1000, max=5_000_000),
@@ -80,10 +79,12 @@ class CpuBenchmark(_MathWorkload):
 
 class BatchNumerical(_MathWorkload):
     id = "batch_numerical"
-    title = "Batch vector calculation"
-    tagline = "Squared L2 norm of a large vector, in slices."
-    description = "Squared L2 norm of a large seeded integer vector, computed in slices."
-    verification = "Spot check: the coordinator recomputes one random chunk"
+    title = "Vector maths"
+    tagline = "A big vector calculation, split into pieces."
+    description = (
+        "Works out the squared length of a large vector, in pieces."
+    )
+    verification = "One random chunk is redone to check it"
     fields = [
         Field("vector_size", "Vector size", "int", 200_000, min=100, max=2_000_000),
         Field("chunks", "Tasks", "int", 4, min=1, max=64),

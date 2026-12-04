@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { RefreshCw, Users } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, CopyBlock, EmptyState, ErrorState, LoadingBlock, PageHeader } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { endpoints, errorMessage, type Circle } from '@/lib/api';
@@ -60,7 +60,7 @@ export function CirclesPage() {
     <div className="space-y-6">
       <PageHeader
         title="Circles"
-        description="Private groups for friends, family, a class or a team. Share machines only with your circle, and run jobs only on circle members' machines."
+        description="Share your machines with just your friends."
       />
 
       <div className="grid gap-4 md:grid-cols-2">
@@ -72,7 +72,7 @@ export function CirclesPage() {
           </form>
         </Card>
         <Card>
-          <CardHeader title="Join with an invite code" />
+          <CardHeader title="Join one" />
           <form className="flex gap-2 p-5" onSubmit={(e) => { e.preventDefault(); void run('join'); }}>
             <input className="input font-mono uppercase" placeholder="ABC123XY" value={code} maxLength={16} onChange={(e) => setCode(e.target.value)} aria-label="Invite code" />
             <Button type="submit" variant="secondary" loading={busy === 'join'} disabled={code.trim().length < 4}>Join</Button>
@@ -86,7 +86,7 @@ export function CirclesPage() {
       ) : error ? (
         <Card><ErrorState message={error} onRetry={reload} /></Card>
       ) : !data?.length ? (
-        <Card><EmptyState icon={Users} title="No circles yet" description="Create one and share its invite code, or join a friend's circle." /></Card>
+        <Card><EmptyState title="No circles yet." /></Card>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
           {data.map((c) => (
@@ -113,7 +113,7 @@ export function CirclesPage() {
                     </li>
                   ))}
                 </ul>
-                <p className="text-xs text-muted">To share a machine only with this circle, open it in My Machines and choose “One circle only” in its marketplace listing.</p>
+                <p className="text-xs text-muted">To share a machine only here, pick “One circle only” in its listing.</p>
               </div>
             </Card>
           ))}

@@ -32,7 +32,7 @@ function useUnlockCelebration() {
   const previous = useRef<boolean | undefined>(undefined);
   useEffect(() => {
     if (previous.current === false && unlocked === true) {
-      toast.success('Borrowing unlocked! You earned 1,000 credits. You can now borrow compute from the network.');
+      toast.success("Borrowing unlocked! You earned 1,000 credits. You can now borrow from other people's machines.");
     }
     if (unlocked !== undefined) previous.current = unlocked;
   }, [unlocked]);

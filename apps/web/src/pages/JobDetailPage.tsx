@@ -44,7 +44,7 @@ const RESULT_LABELS: Record<string, string> = {
 };
 
 const PHASE_LABEL: Record<string, string> = {
-  main: 'Compute',
+  main: 'Processing',
   process: 'Process',
   encode: 'Encode segments',
   merge: 'Join',
@@ -151,7 +151,7 @@ export function JobDetailPage() {
       {job.status === 'completed' && <ResultPanel job={job} outputs={outputs.data ?? []} />}
 
       <Card>
-        <CardHeader title="Tasks" description="Each task runs on one machine. Its price is fixed when it is assigned: units × market rate × that machine's multiplier." />
+        <CardHeader title="Tasks" />
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead className="border-b border-line">
@@ -219,7 +219,7 @@ function ResultPanel({ job, outputs }: { job: JobDetail; outputs: OutputFile[] }
           </dl>
           <div className="space-y-2 p-5">
             <p className="label">Downloads</p>
-            {files.length === 0 && <p className="text-sm text-muted">This job's result is the data on the left.</p>}
+            {files.length === 0 && <p className="text-sm text-muted">No files for this one.</p>}
             {files.map((f) => (
               <a key={f.id} href={f.url} className="flex items-center gap-3 rounded-md border border-line bg-bg px-3 py-2.5 text-sm hover:border-accent/50" download={f.filename}>
                 <FileText className="h-4 w-4 shrink-0 text-muted" />
@@ -228,7 +228,7 @@ function ResultPanel({ job, outputs }: { job: JobDetail; outputs: OutputFile[] }
                 <Download className="h-4 w-4 text-accent" />
               </a>
             ))}
-            {files.length > 0 && <p className="pt-1 text-xs text-muted">Links are valid for one hour; reload the page for fresh ones.</p>}
+            {files.length > 0 && <p className="pt-1 text-xs text-muted">Links expire after an hour. Reload for new ones.</p>}
           </div>
         </div>
       </Card>
@@ -271,7 +271,7 @@ function Leaderboard({ result }: { result: Record<string, unknown> }) {
   const curve = (best?.history ?? []).map((loss, i) => ({ step: i + 1, loss }));
   return (
     <Card>
-      <CardHeader title="Leaderboard" description={`Scored on a validation set no lender saw. Metric: ${metric === 'accuracy' ? 'accuracy (higher is better)' : 'RMSE (lower is better)'}.`} />
+      <CardHeader title="Leaderboard" description={metric === 'accuracy' ? 'Higher is better.' : 'Lower is better.'} />
       <div className="overflow-x-auto">
         <table className="w-full">
           <thead className="border-b border-line">
@@ -319,7 +319,7 @@ function TrainingHistory({ result }: { result: Record<string, unknown> }) {
     <Card>
       <CardHeader
         title="Training rounds"
-        description={`${history.length} rounds. Each round averaged the accepted updates; ${rejected} update${rejected === 1 ? ' was' : 's were'} rejected as outliers.`}
+        description={`${history.length} rounds, ${rejected} bad update${rejected === 1 ? '' : 's'} thrown out.`}
       />
       <div className="h-64 p-4">
         <ResponsiveContainer width="100%" height="100%">

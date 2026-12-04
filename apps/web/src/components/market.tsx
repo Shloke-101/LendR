@@ -39,7 +39,7 @@ const ICONS: Record<string, typeof Cpu> = {
 export function ServiceIcon({ icon, className }: { icon: string; className?: string }) {
   const Icon = ICONS[icon] ?? Cpu;
   return (
-    <span className={cn('inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-accent/25 bg-accent/10 text-accent', className)}>
+    <span className={cn('inline-flex h-10 w-10 shrink-0 items-center justify-center text-fg', className)}>
       <Icon className="h-5 w-5" />
     </span>
   );
@@ -87,10 +87,10 @@ export function ServiceCard({ w }: { w: Workload }) {
     <button
       type="button"
       onClick={() => navigate(`/jobs/new/${w.workload_type}`)}
-      className="group flex h-full flex-col rounded-lg border border-line bg-card p-5 text-left transition-colors hover:border-accent/50 hover:bg-card-hover"
+      className="card group flex h-full flex-col p-4 text-left transition-[border-color,background-color,transform] duration-base ease-out hover:-translate-y-px hover:border-line-strong hover:bg-card"
     >
       <div className="flex items-start justify-between gap-3">
-        <ServiceIcon icon={w.icon} />
+        <ServiceIcon icon={w.icon} className="h-8 w-8 rounded-md border border-line bg-bg text-muted transition-colors duration-fast group-hover:text-fg [&>svg]:h-4 [&>svg]:w-4" />
         <div className="flex flex-wrap justify-end gap-1">
           {w.gpu_recommended && <Badge tone="warning"><Zap className="h-3 w-3" />GPU</Badge>}
           <Badge tone={w.machines_available > 0 ? 'success' : 'neutral'} dot>
@@ -98,15 +98,13 @@ export function ServiceCard({ w }: { w: Workload }) {
           </Badge>
         </div>
       </div>
-      <p className="mt-4 text-[15px] font-semibold text-fg">{w.title}</p>
-      <p className="mt-1 flex-1 text-sm text-muted">{w.tagline}</p>
-      <div className="mt-4 flex items-end justify-between border-t border-line pt-3">
-        <p className="text-xs text-muted">
-          From <span className="text-sm font-semibold tabular-nums text-fg">{money(w.unit_price)}</span> credits / {w.unit}
-        </p>
-        <span className="inline-flex items-center gap-1 text-xs font-medium text-accent opacity-80 group-hover:opacity-100">
-          Start <ArrowRight className="h-3.5 w-3.5" />
+      <p className="mt-3 text-sm font-semibold tracking-tight text-fg">{w.title}</p>
+      <p className="mt-1 flex-1 text-xs leading-relaxed text-muted">{w.tagline}</p>
+      <div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-xs text-subtle">
+        <span>
+          <span className="text-sm font-semibold tabular-nums text-fg">{money(w.unit_price)}</span> credits / {w.unit}
         </span>
+        <ArrowRight className="h-3.5 w-3.5 -translate-x-1 opacity-0 transition-[opacity,transform] duration-base ease-out group-hover:translate-x-0 group-hover:opacity-100" />
       </div>
     </button>
   );
@@ -388,7 +386,7 @@ export function RentDialog({ machine, open, onClose }: { machine: MarketMachine;
 export function TrustNote({ text }: { text: string }) {
   return (
     <p className="flex items-start gap-2 text-xs text-muted">
-      <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" />
+      <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-subtle" />
       <span>{text}</span>
     </p>
   );

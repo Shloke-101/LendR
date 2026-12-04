@@ -20,7 +20,7 @@ export function NewJobPage() {
   if (!workload) {
     return (
       <div>
-        <PageHeader title="New job" description="Choose what you want to run. Each service splits your job across member machines and verifies the result." />
+        <PageHeader title="New job" description="What do you want to do?" />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {(workloads.data ?? []).map((w) => <ServiceCard key={w.workload_type} w={w} />)}
         </div>
@@ -125,7 +125,7 @@ function JobForm({ workload }: { workload: Workload }) {
         <div className="min-w-0">
           <p className="text-xs font-medium uppercase tracking-wider text-muted">{workload.category}</p>
           <h1 className="text-2xl font-semibold tracking-tight">{workload.title}</h1>
-          <p className="mt-1 max-w-2xl text-sm text-muted">{workload.description}</p>
+          <p className="mt-1 max-w-2xl text-sm text-muted">{workload.tagline}</p>
         </div>
       </div>
 
@@ -134,7 +134,7 @@ function JobForm({ workload }: { workload: Workload }) {
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4 lg:col-span-2">
           <Card>
-            <CardHeader title="1. Input" description={needsFile ? workload.file_input?.label : 'Set the job parameters.'} />
+            <CardHeader title="1. Input" description={needsFile ? workload.file_input?.label : undefined} />
             <div className="space-y-4 p-5">
               <Field label="Job name (optional)" htmlFor="job-title">
                 <input id="job-title" className="input" maxLength={120} placeholder={workload.title} value={title} onChange={(e) => setTitle(e.target.value)} />
@@ -160,7 +160,7 @@ function JobForm({ workload }: { workload: Workload }) {
           </Card>
 
           <Card>
-            <CardHeader title="3. Where it runs" description="Choose how much you are willing to pay; the reservation is refunded for anything cheaper." />
+            <CardHeader title="3. How much to pay" description="Unused credits come back to you." />
             <div className="space-y-4 p-5">
               {target.data ? (
                 <Alert tone="info">

@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Clock } from 'lucide-react';
 import { Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, ErrorState, LoadingBlock, PageHeader, Progress } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { endpoints, errorMessage, type Rental } from '@/lib/api';
@@ -36,7 +35,7 @@ export function RentalsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Rentals"
-        description="Book a whole machine by the hour. While it is yours it runs only your jobs, with no per-task charge, and you pay only for the minutes used."
+        description="Rent someone's whole machine by the hour. You only pay for the minutes you use."
         action={<Link to="/marketplace?view=machines"><Button variant="secondary">Find a machine to rent</Button></Link>}
       />
       {loading ? (
@@ -45,8 +44,8 @@ export function RentalsPage() {
         <Card><ErrorState message={error} onRetry={reload} /></Card>
       ) : (
         <>
-          <RentalTable title="Machines you rented" rows={renting} onEnd={setEnding} empty="You haven't rented a machine yet. Look for the Rent button in the marketplace." />
-          <RentalTable title="Rentals of your machines" rows={owning} onEnd={setEnding} empty="Turn on hourly rentals in a machine's marketplace listing to let others book it." />
+          <RentalTable title="Machines you rented" rows={renting} onEnd={setEnding} empty="None yet." />
+          <RentalTable title="Rentals of your machines" rows={owning} onEnd={setEnding} empty="None yet." />
         </>
       )}
       <ConfirmDialog
@@ -68,7 +67,7 @@ function RentalTable({ title, rows, onEnd, empty }: { title: string; rows: Renta
     <Card>
       <CardHeader title={title} />
       {rows.length === 0 ? (
-        <EmptyState icon={Clock} title="Nothing here yet" description={empty} />
+        <EmptyState title={empty} />
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full">

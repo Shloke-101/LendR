@@ -66,15 +66,15 @@ export function ListingCard({ machine, onSaved }: { machine: Machine; onSaved: (
 
   return (
     <Card>
-      <CardHeader title="Marketplace listing" description="Set your price, whether people can rent the whole machine, who can use it and which services it accepts." />
+      <CardHeader title="Listing" />
       <div className="grid gap-6 p-5 lg:grid-cols-2">
         <div className="space-y-5">
-          <Field label={`Price: ${rate(multiplier)} the market rate`} hint="Lower prices win more work in Economy jobs; higher prices still get Standard and Priority jobs.">
+          <Field label={`Price: ${rate(multiplier)} the market rate`} hint="Cheaper machines get picked first for cheap jobs.">
             <input type="range" min={0.25} max={5} step={0.05} value={multiplier} onChange={(e) => setMultiplier(Number(e.target.value))} className="w-full accent-accent" />
           </Field>
           {examples.length > 0 && (
-            <div className="rounded-md border border-line bg-bg p-3 text-xs">
-              <p className="mb-2 text-muted">You would earn, per verified unit:</p>
+            <div className="text-xs">
+              <p className="mb-2 text-muted">You&apos;d earn:</p>
               <ul className="space-y-1">
                 {examples.map((w) => (
                   <li key={w.workload_type} className="flex justify-between gap-3">

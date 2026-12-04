@@ -29,7 +29,7 @@ from app.workloads import ml_core
 from app.workloads.base import Field, FileInput, JobView, Plan, PlanError, Step, TaskSpec, VerificationError, Workload, parse_fields
 
 COMMON_FIELDS = [
-    Field("target_column", "Target column", "text", "", help="Name of the column to predict. Leave empty for the last column."),
+    Field("target_column", "Target column", "text", "", help="The column you want to predict. Leave empty to use the last one."),
     Field("task", "Problem type", "select", "auto", options=[
         {"value": "auto", "label": "Detect automatically"},
         {"value": "classification", "label": "Classification (categories)"},
@@ -84,22 +84,22 @@ def _better(meta: dict, metrics: dict) -> float:
 
 class MLSweep(Workload):
     id = "ml_sweep"
-    title = "Model training: hyperparameter sweep"
+    title = "Train models (try settings)"
     category = "Machine learning"
-    tagline = "Train dozens of model variants at once and keep the best one."
+    tagline = "Train the same model with different settings and keep the best one."
     description = (
-        "Upload a CSV and choose learning rates and model sizes. Every combination trains as "
-        "its own model on a different machine, for up to 5,000 epochs. LendR scores each model "
-        "on held-out data that lenders never see and returns a leaderboard with the best model."
+        "Upload a CSV and pick some learning rates and model sizes. Each combo trains on a "
+        "different machine. They all get tested on data the lenders never see, and you see "
+        "which one did best."
     )
     icon = "flask"
     unit = "training unit"
     unit_plural = "training units"
     unit_price = 1.0
     requires = ["numpy"]
-    verification = "Every model scored on a hidden validation set; each reported training loss recomputed by LendR"
-    outputs = "Leaderboard, loss curves, the best model (.npz) and a JSON report"
-    use_cases = ["Coursework and research models", "Finding the right learning rate", "Comparing model sizes"]
+    verification = "Every model is tested on data lenders never see, and the loss they report is rechecked"
+    outputs = "A leaderboard, loss charts, the best model (.npz) and a JSON report"
+    use_cases = ["Class projects", "Finding a good learning rate", "Comparing model sizes"]
     file_input = CSV_INPUT
     fields = COMMON_FIELDS + [
         Field("learning_rates", "Learning rates", "text", "0.1, 0.03, 0.01", help="Comma-separated, e.g. 0.1, 0.01, 0.001"),
@@ -197,23 +197,22 @@ class MLSweep(Workload):
 
 class MLDistributed(Workload):
     id = "ml_distributed"
-    title = "Model training: distributed (multi-machine)"
+    title = "Train models (many machines)"
     category = "Machine learning"
-    tagline = "Train one model across many machines in synchronised rounds."
+    tagline = "Train one model using several machines together."
     description = (
-        "Trains a single neural network on many machines at once. Each machine trains on its "
-        "own slice of your data for hundreds of steps, then sends only the weight changes; LendR "
-        "averages them each round. Bad or outlier updates are rejected, and machines can join "
-        "or leave between rounds."
+        "Each machine trains on its own part of your data for a while and sends back only "
+        "what changed. Those get averaged every round, and anything that looks off is thrown "
+        "out. Machines can join or drop out between rounds."
     )
     icon = "network"
     unit = "training unit"
     unit_plural = "training units"
     unit_price = 1.0
     requires = ["numpy"]
-    verification = "Outlier updates rejected each round; every round scored on a hidden validation set"
-    outputs = "The trained model (.npz), per-round validation history and a JSON report"
-    use_cases = ["Training on a large dataset fast", "Long training runs (thousands of epochs)", "Research on federated-style training"]
+    verification = "Weird updates are thrown out each round, and every round is tested on hidden data"
+    outputs = "The trained model (.npz), how it did each round, and a JSON report"
+    use_cases = ["Big datasets", "Long training runs", "Trying federated learning"]
     file_input = CSV_INPUT
     fields = COMMON_FIELDS + [
         Field("hidden", "Hidden layer size", "int", 64, min=0, max=1024),

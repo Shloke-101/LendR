@@ -45,13 +45,12 @@ def _srt_time(seconds: float) -> str:
 
 class AudioTranscribe(Workload):
     id = "audio_transcribe"
-    title = "Speech-to-text transcription"
+    title = "Speech to text"
     category = "Audio & AI"
-    tagline = "Turn lectures, interviews and podcasts into searchable text."
+    tagline = "Turn a recording into text and subtitles."
     description = (
-        "Transcribes audio or video with the open Whisper model. Long recordings are split "
-        "into segments that run on many machines at once; you get plain text, subtitles "
-        "(.srt) and timestamps."
+        "Works with audio or video, using Whisper. Long recordings get cut into chunks so "
+        "it's quicker."
     )
     icon = "mic"
     unit = "minute"
@@ -59,13 +58,13 @@ class AudioTranscribe(Workload):
     unit_price = 3.0
     requires = ["ffmpeg", "whisper"]
     gpu_recommended = True
-    verification = "A random segment transcribed again on another owner's machine; texts must match closely"
-    outputs = "Transcript (.txt), subtitles (.srt) and timestamped JSON"
-    use_cases = ["Lecture recordings into notes", "Podcast and interview transcripts", "Subtitles for videos"]
+    verification = "One random chunk is done again on someone else's machine and has to mostly match"
+    outputs = "A .txt, an .srt subtitle file and a JSON with timestamps"
+    use_cases = ["Lecture notes", "Interviews", "Subtitles"]
     file_input = FileInput(
         label="Audio or video file",
         accept=[".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".mp4", ".mov", ".mkv", ".webm"],
-        help="Up to 6 hours. The duration is read in your browser.",
+        help="Up to 6 hours.",
         needs_duration=True,
     )
     fields = [

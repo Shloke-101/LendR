@@ -29,13 +29,13 @@ def frame_name(frame: int) -> str:
 
 class BlenderRender(Workload):
     id = "blender_render"
-    title = "3D rendering (Blender)"
+    title = "Blender rendering"
     category = "Video & 3D"
-    tagline = "Render animations on many GPUs at once."
+    tagline = "Render your animation on a bunch of machines."
     description = (
-        "Upload a packed .blend file and choose the frames. Each machine renders a range of "
-        "frames; one frame is rendered twice on different owners' machines to verify the "
-        "result. You get every frame as PNG and an optional MP4 preview."
+        "Upload a packed .blend file and pick the frames. Each machine renders a few of them. "
+        "One frame gets rendered twice on different people's machines to make sure it's "
+        "right."
     )
     icon = "box"
     unit = "frame"
@@ -43,9 +43,9 @@ class BlenderRender(Workload):
     unit_price = 5.0
     requires = ["blender"]
     gpu_recommended = True
-    verification = "A random frame re-rendered on another owner's machine and compared; a third machine breaks ties"
-    outputs = "All frames as PNG in a zip, preview thumbnails and an optional MP4 preview"
-    use_cases = ["Animation and motion graphics", "Product turntables", "Architectural walkthroughs"]
+    verification = "One random frame is rendered again by someone else and compared"
+    outputs = "All frames as PNGs in a zip, plus a short MP4 preview"
+    use_cases = ["Animations", "Product spins", "Walkthroughs"]
     file_input = FileInput(
         label="Blender file (.blend)",
         accept=[".blend"],

@@ -29,7 +29,6 @@ export function JobsPage() {
     <div className="space-y-6">
       <PageHeader
         title="My Jobs"
-        description="Everything you have run on the network. Each job is split into tasks, run on member machines, verified, and only then paid for."
         action={<Link to="/jobs/new"><Button><Plus className="h-4 w-4" />New job</Button></Link>}
       />
 
@@ -59,8 +58,8 @@ export function JobsPage() {
         ) : visible.length === 0 ? (
           <EmptyState
             icon={ListChecks}
-            title={filter === 'all' ? 'No jobs yet' : 'No jobs in this state'}
-            description={filter === 'all' ? 'Encode a video, render an animation, process photos or train a model on the network.' : undefined}
+            title={filter === 'all' ? 'No jobs yet.' : 'Nothing here.'}
+            
             action={filter === 'all' ? <Link to="/jobs/new"><Button size="sm">Start a job</Button></Link> : undefined}
           />
         ) : (
@@ -79,7 +78,7 @@ export function JobsPage() {
               </thead>
               <tbody className="divide-y divide-line">
                 {visible.map((j) => (
-                  <tr key={j.id} onClick={() => navigate(`/jobs/${j.id}`)} className="cursor-pointer hover:bg-panel/60">
+                  <tr key={j.id} onClick={() => navigate(`/jobs/${j.id}`)} className="cursor-pointer transition-colors duration-fast hover:bg-card">
                     <td className="td max-w-[18rem]">
                       <p className="truncate">{j.title}</p>
                       <p className="truncate text-xs text-muted">{j.workload_title}</p>

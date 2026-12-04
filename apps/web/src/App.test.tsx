@@ -32,19 +32,19 @@ describe('LendR web', () => {
 
   it('shows the concept and registration form when signed out', () => {
     render(<App />);
-    expect(screen.getByText(/shared between peers/)).toBeInTheDocument();
-    expect(screen.getByText('Create your LendR account')).toBeInTheDocument();
+    expect(screen.getByText(/spend credits/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Sign up' })).toBeInTheDocument();
     expect(screen.getByLabelText('Confirm password')).toBeInTheDocument();
   });
 
   it('validates registration before calling the API', async () => {
     const register = vi.spyOn(endpoints, 'register');
     render(<App />);
-    fireEvent.change(screen.getByLabelText('Full name'), { target: { value: 'Ada Lovelace' } });
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Ada Lovelace' } });
     fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'ada@example.com' } });
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Password123' } });
     fireEvent.change(screen.getByLabelText('Confirm password'), { target: { value: 'Password124' } });
-    fireEvent.submit(screen.getByLabelText('Full name').closest('form')!);
+    fireEvent.submit(screen.getByLabelText('Name').closest('form')!);
     expect(await screen.findByText('Passwords do not match.')).toBeInTheDocument();
     expect(register).not.toHaveBeenCalled();
   });
@@ -61,11 +61,11 @@ describe('LendR web', () => {
 
   it('shows contribution progress until 1,000 credits, then the unlocked state', () => {
     const { rerender } = render(<MemoryRouter><ContributionJourney summary={summary()} /></MemoryRouter>);
-    expect(screen.getByText('Your contribution journey')).toBeInTheDocument();
-    expect(screen.getByText('65% complete')).toBeInTheDocument();
-    expect(screen.getByText('350 credits remaining')).toBeInTheDocument();
+    expect(screen.getByText('Progress to borrowing')).toBeInTheDocument();
+    expect(screen.getByText('65%')).toBeInTheDocument();
+    expect(screen.getByText('350 to go')).toBeInTheDocument();
     rerender(<MemoryRouter><ContributionJourney summary={summary({ borrow_unlocked: true, lifetime_earned: 1200, available: 100 })} /></MemoryRouter>);
-    expect(screen.getByText('Borrowing unlocked')).toBeInTheDocument();
+    expect(screen.getByText('You can borrow now.')).toBeInTheDocument();
   });
 
   it('labels machine states from real connection data', () => {
@@ -100,9 +100,9 @@ describe('LendR web', () => {
       active_tasks: 0, active_jobs: 0, completed_jobs_24h: 0, total_users: 1, recent_completed: [],
     });
     render(<App />);
-    await waitFor(() => expect(screen.getByText('Credit balance')).toBeInTheDocument());
-    expect(await screen.findByText('No machines yet')).toBeInTheDocument();
-    expect(screen.getByText('No completed jobs yet')).toBeInTheDocument();
-    expect(screen.getAllByText('Compute Marketplace').length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Credits' })).toBeInTheDocument());
+    expect(await screen.findByText('No machines yet.')).toBeInTheDocument();
+    expect(screen.getByText('Recently finished')).toBeInTheDocument();
+    expect(screen.getAllByText('Marketplace').length).toBeGreaterThan(0);
   });
 });

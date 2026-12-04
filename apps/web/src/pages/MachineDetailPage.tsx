@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, KeyRound, ListChecks, Trash2 } from 'lucide-react';
+import { ArrowLeft, KeyRound, Trash2 } from 'lucide-react';
 import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, ErrorState, LoadingBlock, Stat } from '@/components/ui';
 import { ConnectInstructions, MachineBadges, ResourceBar } from '@/components/domain';
 import { CapabilityChips, Reputation } from '@/components/market';
@@ -74,7 +74,7 @@ export function MachineDetailPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
-          <CardHeader title="Resources" description={m.connected ? `Live from heartbeats · updated ${ago(m.last_heartbeat)}` : 'Last reported values'} />
+          <CardHeader title="Resources" description={m.connected ? `updated ${ago(m.last_heartbeat)}` : 'last known'} />
           <div className="space-y-4 p-5">
             <ResourceBar label="CPU usage" used={m.connected ? m.cpu_usage : 0} detail={m.connected ? `${m.cpu_usage.toFixed(1)}%` : '—'} />
             <ResourceBar label="RAM in use" used={m.connected ? m.ram_usage : 0} detail={m.connected ? `${bytes(m.available_ram)} available of ${bytes(m.total_ram)}` : bytes(m.total_ram)} />
@@ -128,9 +128,9 @@ export function MachineDetailPage() {
       <ListingCard machine={m} onSaved={reload} />
 
       <Card>
-        <CardHeader title="Completed computational tasks" description="Most recent 25 tasks run on this machine" />
+        <CardHeader title="Recent tasks" />
         {m.recent_tasks.length === 0 ? (
-          <EmptyState icon={ListChecks} title="No tasks yet" description="Tasks appear here once the machine is online and sharing." />
+          <EmptyState title="No tasks yet." />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">

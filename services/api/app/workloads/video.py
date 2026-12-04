@@ -32,24 +32,23 @@ class VideoTranscode(Workload):
     id = "video_transcode"
     title = "Video encoding"
     category = "Video & 3D"
-    tagline = "Export and compress long videos in minutes, not hours."
+    tagline = "Shrink or convert a video. Faster because it's split up."
     description = (
-        "Converts a video to H.264 or H.265 at the resolution you choose. The video is cut "
-        "into segments that many machines encode at the same time, then joined back together "
-        "with the original audio. Great for vlogs, recordings, and shrinking a video library."
+        "Pick H.264 or H.265 and a size. Your video gets cut into pieces, a few machines work "
+        "on them at the same time, and then it's stitched back together with the sound."
     )
     icon = "film"
     unit = "minute"
     unit_plural = "minutes"
     unit_price = 4.0
     requires = ["ffmpeg"]
-    verification = "Every segment's length checked against its slot; the joined video must match the source"
-    outputs = "One MP4 file and a poster image"
-    use_cases = ["Exporting a vlog or wedding video", "Shrinking phone videos with H.265", "Converting 4K to 1080p"]
+    verification = "Each piece's length is checked, and the final video has to match yours"
+    outputs = "One MP4 and a thumbnail"
+    use_cases = ["Vlogs", "Shrinking phone videos", "4K to 1080p"]
     file_input = FileInput(
         label="Video file",
         accept=[".mp4", ".mov", ".mkv", ".webm", ".avi", ".m4v"],
-        help="Up to 4 hours. The duration is read in your browser.",
+        help="Up to 4 hours.",
         needs_duration=True,
     )
     fields = [

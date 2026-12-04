@@ -23,29 +23,28 @@ MAX_MEMBER_BYTES = 60 * 1024 * 1024
 
 class ImageBatch(Workload):
     id = "image_batch"
-    title = "Image batch processing"
+    title = "Photo batch"
     category = "Photos & images"
-    tagline = "Resize, convert and compress thousands of photos at once."
+    tagline = "Resize or convert a lot of photos at once."
     description = (
-        "Upload a zip of photos (or one image). LendR splits them across lender machines, "
-        "which resize, convert and re-compress them, and returns one zip. Ideal for product "
-        "catalogues, photo archives and web galleries."
+        "Upload a zip of photos (or just one). They get split up, resized and converted, and "
+        "you get one zip back."
     )
     icon = "image"
     unit = "image"
     unit_plural = "images"
     unit_price = 1.0
     requires = ["pillow"]
-    verification = "Every file checked; one random image re-processed by LendR and compared pixel by pixel"
-    outputs = "A zip of processed images and preview thumbnails"
-    use_cases = ["Marketplace product photos", "Shrinking a photo archive", "Web-ready galleries"]
+    verification = "Every file is checked, and one random photo is redone and compared"
+    outputs = "A zip of your photos"
+    use_cases = ["Product photos", "Shrinking old photos", "Photos for a website"]
     file_input = FileInput(
         label="Photos (.zip) or a single image",
         accept=[".zip", ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".gif"],
         help="Up to 5,000 images. Folders inside the zip are kept.",
     )
     fields = [
-        Field("max_size", "Longest side (px)", "int", 1920, min=64, max=8192, help="Larger images are scaled down; smaller ones are never enlarged."),
+        Field("max_size", "Longest side (px)", "int", 1920, min=64, max=8192, help="Bigger photos get shrunk. Smaller ones stay as they are."),
         Field("format", "Output format", "select", "jpeg", options=[
             {"value": "jpeg", "label": "JPEG"}, {"value": "webp", "label": "WebP"}, {"value": "png", "label": "PNG"},
         ]),
