@@ -24,7 +24,7 @@ from app.schemas.credits import (
     CreditTransactionPage,
     DailyCreditsOut,
 )
-from app.services.credits import get_account, summarize
+from app.services.credits import contribution_earned, get_account, summarize
 from app.services.security import get_current_user
 
 router = APIRouter(prefix="/api/v1/credits", tags=["Credits"])
@@ -37,12 +37,15 @@ async def credit_summary(
     current_user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ):
     account = await get_account(db, current_user.id)
+    earned_today = (await contribution_earned(db, {current_user.id}))[current_user.id]
     await db.commit()
     cfg = get_settings()
     return CreditSummaryOut(
         **summarize(account, current_user),
         platform_reward_per_task=cfg.platform_reward_per_task,
         borrow_credits_per_task=cfg.borrow_credits_per_task,
+        contribution_earned_today=earned_today,
+        contribution_daily_cap=max(0, cfg.platform_daily_earn_cap),
     )
 
 

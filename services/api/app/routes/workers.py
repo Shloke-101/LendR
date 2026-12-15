@@ -9,7 +9,9 @@ from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.models.notification import Notification
 from app.schemas.machine import WorkerConnectRequest, WorkerConnectResponse
+from app.services.pricing import node_tier, clamp_listing
 from app.services.security import authenticate_worker_key
 from app.services.ws_hub import hub
 
@@ -47,6 +49,21 @@ async def worker_connect(
     node.worker_version = payload.worker_version
     # Older workers report no capabilities: they can run the built-in Python workloads.
     node.capabilities = payload.capabilities or ["python"]
+    # The hardware may have changed: keep the listing within the machine's tier caps.
+    if clamp_listing(node):
+        tier = node_tier(node)
+        db.add(
+            Notification(
+                user_id=node.user_id,
+                kind="listing_lowered",
+                title="Listing price lowered",
+                body=(
+                    f"{node.device_name} is rated {tier.label}, so its price was lowered to at most "
+                    f"{tier.max_rate_multiplier:g}x the market rate and {tier.max_hourly_rate:,} credits/h."
+                ),
+                link=f"/machines/{node.id}",
+            )
+        )
     await db.commit()
     await hub.broadcast_to_user(node.user_id, {"type": "machine_updated"})
     return WorkerConnectResponse(

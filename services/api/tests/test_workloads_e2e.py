@@ -108,7 +108,7 @@ async def test_file_workloads_end_to_end(db_env, tmp_path):
                 assert (await c.post(f"/api/v1/machines/{m['id']}/sharing", json={"is_sharing": True}, headers=headers)).status_code == 200
                 return m
 
-            mb = await machine(B, "bilal-pc", 0.5, hourly=120)
+            mb = await machine(B, "bilal-pc", 0.5, hourly=60)
             mc = await machine(C, "chen-pc", 1.0)
             caps = (await c.get(f"/api/v1/machines/{mb['id']}", headers=B)).json()["capabilities"]
             assert {"numpy", "pillow"} <= set(caps)
@@ -170,14 +170,14 @@ async def test_file_workloads_end_to_end(db_env, tmp_path):
             if native_ffmpeg() is not None:
                 run_tool("ffmpeg", ["-hide_banner", "-nostdin", "-y", "-loglevel", "error", "-f", "lavfi",
                                     "-i", "testsrc=size=320x240:rate=24", "-f", "lavfi", "-i", "sine=frequency=330",
-                                    "-t", "7", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "clip.mp4"],
+                                    "-t", "25", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", "clip.mp4"],
                          tmp_path, timeout=120)
                 video = await upload("clip.mp4", (tmp_path / "clip.mp4").read_bytes())
                 job, outputs = await run_job({"workload_type": "video_transcode", "asset_id": video, "input_params": {
-                    "duration_seconds": 7.0, "segment_seconds": 3, "resolution": "source", "codec": "h264"}}, timeout=120)
+                    "duration_seconds": 25.0, "segment_seconds": 10, "resolution": "source", "codec": "h264"}}, timeout=120)
                 assert job["total_tasks"] == 4
                 assert {t["phase"] for t in job["tasks"]} == {"encode", "merge"}
-                assert abs(job["result_data"]["duration_seconds"] - 7.0) < 1.0
+                assert abs(job["result_data"]["duration_seconds"] - 25.0) < 1.0
                 assert any(o["filename"] == "clip-h264-source.mp4" for o in outputs)
 
             # ---- reputation grew with verified work
@@ -188,7 +188,7 @@ async def test_file_workloads_end_to_end(db_env, tmp_path):
             r = await c.post("/api/v1/rentals", headers=A, json={"machine_id": mb["id"], "hours": 2})
             assert r.status_code == 201, r.text
             rental = r.json()
-            assert rental["reserved"] == 240
+            assert rental["reserved"] == 120
             listed = (await c.get("/api/v1/marketplace/machines", headers=C)).json()
             assert all(m["id"] != mb["id"] for m in listed)  # hidden from others while rented
             ended = (await c.post(f"/api/v1/rentals/{rental['id']}/end", headers=A)).json()

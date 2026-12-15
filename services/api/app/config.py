@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     borrow_unlock_threshold: int = 1000
     # Credits paid to a machine owner for each verified network contribution task.
     platform_reward_per_task: int = 50
+    # Most platform-funded contribution credits one user can earn in any rolling
+    # 24 hours, across all their machines (0 = no cap). Credits paid by borrowers
+    # are not capped: they are transfers between members, not new credits.
+    platform_daily_earn_cap: int = 1000
     # Credits a borrower pays per task (chunk) of a submitted job. Paid to the lender.
     borrow_credits_per_task: int = 10
 

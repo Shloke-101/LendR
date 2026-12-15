@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Clock } from 'lucide-react';
 import { Alert, Badge, Button, Card, CardHeader, ErrorState, LoadingBlock } from '@/components/ui';
 import { ResourceBar } from '@/components/domain';
-import { CapabilityChips, PriceTag, RentDialog, Reputation, ServiceIcon } from '@/components/market';
+import { CapabilityChips, PriceTag, RentDialog, Reputation, ServiceIcon, TierBadge } from '@/components/market';
 import { useApi } from '@/hooks/useApi';
 import { endpoints } from '@/lib/api';
 import { ago, bytes, credits, date, money } from '@/lib/format';
@@ -32,7 +32,7 @@ export function MarketMachinePage() {
         <div>
           <h1 className="font-mono text-xl font-semibold">{m.public_id}</h1>
           <p className="mt-1 text-sm text-muted">{m.operating_system} · on LendR since {date(m.member_since)}{m.circle_name ? ` · shared with ${m.circle_name}` : ''}</p>
-          <div className="mt-2 flex flex-wrap items-center gap-3"><Reputation score={m.reputation} verified={m.verified_tasks} /><PriceTag multiplier={m.rate_multiplier} /></div>
+          <div className="mt-2 flex flex-wrap items-center gap-3"><Reputation score={m.reputation} verified={m.verified_tasks} /><PriceTag multiplier={m.rate_multiplier} /><TierBadge tier={m.device_tier} label={m.device_tier_label} /></div>
         </div>
         <div className="flex items-center gap-2">
           {m.listed ? (

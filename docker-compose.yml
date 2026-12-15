@@ -1,43 +1,91 @@
-# Full LendR stack:  docker compose up --build
-#   Dashboard  http://localhost:3000   (WEB_PORT)
-#   API        http://localhost:8000   (API_PORT, docs at /docs)
+# LendR local stack
 #
-# The worker service needs a connect key from the dashboard (My Machines -> Add
-# machine). Put it in .env as LENDR_CONNECT_KEY and run `docker compose up -d worker`,
+#   docker compose up -d --build        build and start the platform
+#   docker compose ps                   status and health of every service
+#   docker compose logs -f api          follow one service's logs
+#   docker compose down                 stop (keeps data)   |   down -v   also deletes data
+#
+#   Dashboard  http://localhost:3000   (WEB_PORT)
+#   API        http://localhost:8000   (API_PORT, interactive docs at /docs)
+#
+# Services and networks
+#
+#   web       nginx: the dashboard, /downloads, and a proxy to the API  -> edge
+#   api       FastAPI coordinator: REST, WebSockets, scheduler, ledger  -> edge + data
+#   postgres  PostgreSQL 16: all data and the task queue                -> data only
+#   redis     Redis 7: rate-limit counters                              -> data only
+#   worker    optional compute node (profile "worker")                  -> edge
+#
+# The "data" network is internal: the databases have no published ports and no
+# route to the internet; only the API can reach them.
+#
+# The worker is opt-in because it needs a connect key from the dashboard
+# (My Machines -> Add machine). Put it in .env as LENDR_CONNECT_KEY, then
+#   docker compose --profile worker up -d
 # or run a one-off worker:  docker compose run --rm -e LENDR_CONNECT_KEY=<key> worker
+# A worker inside Docker shares the Docker VM's CPU and memory; to lend this
+# computer's real hardware, run the worker natively (see README).
+
 name: lendr
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-service: &service
+  restart: unless-stopped
+  logging: *logging
+  security_opt:
+    - no-new-privileges:true
 
 services:
   postgres:
+    <<: *service
     image: postgres:16-alpine
-    restart: unless-stopped
+    container_name: lendr-postgres
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-lendr}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-lendr_dev_password}
       POSTGRES_DB: ${POSTGRES_DB:-lendr}
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    networks:
+      - data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-lendr} -d ${POSTGRES_DB:-lendr}"]
       interval: 5s
       timeout: 5s
       retries: 10
+    labels:
+      com.lendr.role: "database"
 
   redis:
+    <<: *service
     image: redis:7-alpine
-    restart: unless-stopped
+    container_name: lendr-redis
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis_data:/data
+    networks:
+      - data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
+    labels:
+      com.lendr.role: "cache"
 
   api:
-    build: ./services/api
-    restart: unless-stopped
+    <<: *service
+    build:
+      context: ./services/api
+    image: lendr/api:local
+    container_name: lendr-api
+    init: true
+    stop_grace_period: 20s
     environment:
       APP_ENV: ${APP_ENV:-development}
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-lendr}:${POSTGRES_PASSWORD:-lendr_dev_password}@postgres:5432/${POSTGRES_DB:-lendr}
@@ -49,41 +97,72 @@ services:
       CORS_ORIGINS: http://localhost:${WEB_PORT:-3000}
       BORROW_UNLOCK_THRESHOLD: ${BORROW_UNLOCK_THRESHOLD:-1000}
       PLATFORM_REWARD_PER_TASK: ${PLATFORM_REWARD_PER_TASK:-50}
+      PLATFORM_DAILY_EARN_CAP: ${PLATFORM_DAILY_EARN_CAP:-1000}
       BORROW_CREDITS_PER_TASK: ${BORROW_CREDITS_PER_TASK:-10}
       PLATFORM_TASKS_ENABLED: ${PLATFORM_TASKS_ENABLED:-true}
     ports:
       - "${API_PORT:-8000}:8000"
     volumes:
       - api_storage:/data/storage
+    networks:
+      - edge
+      - data
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+    labels:
+      com.lendr.role: "coordinator"
 
   web:
+    <<: *service
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-    restart: unless-stopped
+    image: lendr/web:local
+    container_name: lendr-web
     ports:
       - "${WEB_PORT:-3000}:80"
+    networks:
+      - edge
     depends_on:
       api:
         condition: service_healthy
+    labels:
+      com.lendr.role: "frontend"
 
   worker:
-    build: ./services/worker-agent
+    <<: *service
+    build:
+      context: ./services/worker-agent
+    image: lendr/worker:local
+    profiles: ["worker"]
+    init: true
     # Exits with instructions until LENDR_CONNECT_KEY is set; restarts if it crashes.
     restart: on-failure:3
     environment:
       LENDR_API_URL: http://api:8000
       LENDR_CONNECT_KEY: ${LENDR_CONNECT_KEY:-}
+    networks:
+      - edge
     depends_on:
       api:
         condition: service_healthy
+    labels:
+      com.lendr.role: "worker"
+
+networks:
+  edge:
+    name: lendr-edge
+  data:
+    name: lendr-data
+    internal: true
 
 volumes:
   postgres_data:
+    name: lendr-postgres-data
   redis_data:
+    name: lendr-redis-data
   api_storage:
+    name: lendr-api-storage

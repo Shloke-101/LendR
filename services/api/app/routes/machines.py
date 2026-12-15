@@ -32,6 +32,7 @@ from app.schemas.machine import (
     SharingUpdate,
 )
 from app.workloads import WORKLOAD_TYPES
+from app.services.pricing import describe, node_tier
 from app.services.security import generate_node_token, get_current_user, make_connect_key
 from app.services.views import machine_out, machine_stats
 from app.services.ws_hub import hub
@@ -195,7 +196,21 @@ async def update_listing(
         if unknown:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Unknown workload types: {', '.join(unknown)}")
         accepted = sorted(set(payload.accepted_workloads))
-    node.rate_multiplier = round(payload.rate_multiplier, 2)
+    tier = node_tier(node)
+    rate = round(payload.rate_multiplier, 2)
+    if rate > tier.max_rate_multiplier + 1e-9:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"This machine is rated {tier.label} ({describe(node)}), so its price can be at most "
+            f"{tier.max_rate_multiplier:g}x the market rate.",
+        )
+    if payload.hourly_rate is not None and payload.hourly_rate > tier.max_hourly_rate:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            f"This machine is rated {tier.label} ({describe(node)}), so it can be rented for at most "
+            f"{tier.max_hourly_rate:,} credits per hour.",
+        )
+    node.rate_multiplier = rate
     node.hourly_rate = payload.hourly_rate
     node.visibility = payload.visibility
     node.circle_id = payload.circle_id if payload.visibility == "circle" else None

@@ -46,7 +46,7 @@ from app.models.rental import Rental
 from app.models.task import Task
 from app.models.user_settings import UserSettings
 from app.services import jobengine
-from app.services.credits import apply_movement
+from app.services.credits import apply_movement, contribution_earned, contribution_remaining
 from app.services.storage import signed_download_path, upload_token
 from app.services.workloads import build_task_payloads
 from app.services.ws_hub import hub
@@ -471,11 +471,20 @@ class TaskScheduler:
                 ).scalars().all()
             )
 
+            # Daily cap on platform-funded credits, per owner across all their machines.
+            remaining = {
+                uid: contribution_remaining(amount)
+                for uid, amount in (await contribution_earned(db, {n.user_id for n in eligible})).items()
+            }
+
             for node in eligible:
                 if active_counts[node.id] > 0 or node.status != "online":
                     continue
                 if node.id in ctx.rentals:
                     continue
+                left = remaining.get(node.user_id)
+                if left is not None and left <= 0:
+                    continue  # owner reached today's contribution cap
                 if mono - self._last_platform_task.get(node.id, 0.0) < self.platform_task_interval:
                     continue
                 # Skip if this machine already has queued work it could run.
@@ -506,6 +515,8 @@ class TaskScheduler:
                     db.add(Task(job_id=job.id, task_index=idx, status="pending", input_data=t_in,
                                 phase="main", units=1, requires=["python"]))
                 self._last_platform_task[node.id] = mono
+                if left is not None:
+                    remaining[node.user_id] = left - cfg.platform_reward_per_task
                 created += 1
             await db.commit()
         return created
@@ -747,12 +758,25 @@ class TaskScheduler:
             job.credit_spent = spent
             affected.add(job.user_id)
 
+        # Platform-funded rewards stop at each owner's daily contribution cap.
+        allowance: dict[str, int | None] = {}
+        if job.execution_mode == "platform" and done:
+            owners = {nodes[t.assigned_node_id].user_id for t in done if t.assigned_node_id in nodes}
+            allowance = {
+                uid: contribution_remaining(amount)
+                for uid, amount in (await contribution_earned(db, owners)).items()
+            }
+
         for t in done:
             node = nodes.get(t.assigned_node_id or "")
             if node is None:
                 continue
             if t.error_message != "Output rejected by verification; not paid.":
                 node.verified_tasks += 1
+            left = allowance.get(node.user_id)
+            if left is not None:
+                t.price = min(t.price, left)
+                allowance[node.user_id] = left - t.price
             if t.price <= 0:
                 continue
             source = (

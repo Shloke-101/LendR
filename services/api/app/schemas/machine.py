@@ -27,8 +27,10 @@ class SharingUpdate(BaseModel):
 class ListingUpdate(BaseModel):
     """Owner-set marketplace listing: price, rental rate, who may use it, what it accepts."""
 
-    rate_multiplier: float = Field(ge=0.25, le=5.0)
-    hourly_rate: Optional[int] = Field(default=None, ge=1, le=100_000)
+    # Upper bounds here are the top tier's caps; each machine's own tier
+    # (app.services.pricing) may allow less.
+    rate_multiplier: float = Field(ge=0.25, le=3.0)
+    hourly_rate: Optional[int] = Field(default=None, ge=1, le=1000)
     visibility: Literal["public", "circle"] = "public"
     circle_id: Optional[str] = Field(default=None, max_length=36)
     accepted_workloads: Optional[list[str]] = Field(default=None, max_length=50)
@@ -66,6 +68,11 @@ class MachineOut(BaseModel):
     verified_tasks: int = 0
     failed_verifications: int = 0
     rented_until: Optional[datetime] = None
+    # Device tier from the reported hardware, and the price caps it allows.
+    device_tier: str = "basic"
+    device_tier_label: str = "Basic"
+    max_rate_multiplier: float = 1.0
+    max_hourly_rate: int = 60
 
 
 class MachineWithKey(BaseModel):
@@ -138,6 +145,8 @@ class MarketplaceMachineOut(BaseModel):
     rentable: bool = False
     rented: bool = False
     rented_by_you: bool = False
+    device_tier: str = "basic"
+    device_tier_label: str = "Basic"
     reputation: int = 100
     verified_tasks: int = 0
     visibility: str = "public"

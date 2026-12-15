@@ -18,6 +18,10 @@ class CreditSummaryOut(BaseModel):
     borrow_unlocked_at: Optional[datetime]
     platform_reward_per_task: int
     borrow_credits_per_task: int
+    # Platform-funded contribution credits earned in the last 24 hours, and the cap
+    # (0 = no cap).
+    contribution_earned_today: int = 0
+    contribution_daily_cap: int = 0
 
 
 class CreditTransactionOut(BaseModel):

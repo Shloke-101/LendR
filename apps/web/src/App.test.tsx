@@ -19,6 +19,8 @@ const summary = (over: Partial<CreditSummary> = {}): CreditSummary => ({
   borrow_unlocked_at: null,
   platform_reward_per_task: 50,
   borrow_credits_per_task: 10,
+  contribution_earned_today: 0,
+  contribution_daily_cap: 1000,
   ...over,
 });
 

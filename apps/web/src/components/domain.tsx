@@ -92,6 +92,29 @@ export function ContributionJourney({ summary, compact }: { summary: CreditSumma
   );
 }
 
+/** Platform-funded contribution credits earned in the last 24 hours against the daily cap. */
+export function ContributionCap({ summary }: { summary: CreditSummary }) {
+  const cap = summary.contribution_daily_cap;
+  const earned = Math.min(summary.contribution_earned_today, cap);
+  const full = earned >= cap;
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm font-semibold text-fg">Contribution credits today</p>
+        <p className="text-sm tabular-nums text-muted">
+          <span className="font-semibold text-fg">{credits(earned)}</span> / {credits(cap)}
+        </p>
+      </div>
+      <Progress value={(earned * 100) / cap} tone={full ? 'warning' : 'accent'} className="mt-3" />
+      <p className="mt-2 text-xs text-muted">
+        {full
+          ? "Daily limit reached. Your machines still earn from borrowers' jobs; contribution tasks resume as the 24-hour window moves on."
+          : "Network contribution tasks pay up to this much in any 24 hours, across all your machines. Borrowers' jobs are not limited."}
+      </p>
+    </div>
+  );
+}
+
 export function BorrowLocked({ summary }: { summary: CreditSummary | null }) {
   return (
     <div className="state py-6">

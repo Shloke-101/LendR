@@ -19,7 +19,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Badge, Button, Dialog, Field, Progress, Alert } from '@/components/ui';
-import { endpoints, errorMessage, type Asset, type MarketMachine, type Speed, type Workload, type WorkloadField } from '@/lib/api';
+import { endpoints, errorMessage, type Asset, type DeviceTier, type MarketMachine, type Speed, type Workload, type WorkloadField } from '@/lib/api';
 import { bytes, CAPABILITY_LABEL, credits, money, rate, SPEEDS } from '@/lib/format';
 import { toast, useSession } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -78,6 +78,16 @@ export function Reputation({ score, verified, className }: { score: number; veri
 export function PriceTag({ multiplier, className }: { multiplier: number; className?: string }) {
   const tone = multiplier < 1 ? 'success' : multiplier > 1.5 ? 'warning' : 'neutral';
   return <Badge tone={tone} className={className}>{rate(multiplier)} rate</Badge>;
+}
+
+/** Hardware class that caps what a machine's owner may charge. */
+export function TierBadge({ tier, label, className }: { tier: DeviceTier; label: string; className?: string }) {
+  const tone = tier === 'high_end' || tier === 'performance' ? 'accent' : 'neutral';
+  return (
+    <span title="Device tier: the hardware class that sets the most this machine can charge" className={className}>
+      <Badge tone={tone}>{label}</Badge>
+    </span>
+  );
 }
 
 // ------------------------------------------------------------------ service cards

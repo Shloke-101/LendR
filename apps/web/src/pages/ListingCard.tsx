@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Alert, Button, Card, CardHeader, Field, Toggle } from '@/components/ui';
 import { useApi } from '@/hooks/useApi';
 import { endpoints, errorMessage, type Machine } from '@/lib/api';
-import { credits, money, rate } from '@/lib/format';
+import { bytes, credits, money, rate } from '@/lib/format';
+import { TierBadge } from '@/components/market';
 import { toast, useSession } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
@@ -14,7 +15,8 @@ export function ListingCard({ machine, onSaved }: { machine: Machine; onSaved: (
   const circles = useApi(endpoints.circles);
   const [multiplier, setMultiplier] = useState(machine.rate_multiplier);
   const [rentable, setRentable] = useState(machine.hourly_rate != null);
-  const [hourly, setHourly] = useState(String(machine.hourly_rate ?? 60));
+  const defaultHourly = Math.min(60, machine.max_hourly_rate);
+  const [hourly, setHourly] = useState(String(machine.hourly_rate ?? defaultHourly));
   const [visibility, setVisibility] = useState(machine.visibility);
   const [circleId, setCircleId] = useState(machine.circle_id ?? '');
   const [accepted, setAccepted] = useState<string[] | null>(machine.accepted_workloads);
@@ -24,11 +26,11 @@ export function ListingCard({ machine, onSaved }: { machine: Machine; onSaved: (
   useEffect(() => {
     setMultiplier(machine.rate_multiplier);
     setRentable(machine.hourly_rate != null);
-    setHourly(String(machine.hourly_rate ?? 60));
+    setHourly(String(machine.hourly_rate ?? defaultHourly));
     setVisibility(machine.visibility);
     setCircleId(machine.circle_id ?? '');
     setAccepted(machine.accepted_workloads);
-  }, [machine.id, machine.rate_multiplier, machine.hourly_rate, machine.visibility, machine.circle_id, machine.accepted_workloads]);
+  }, [machine.id, machine.rate_multiplier, machine.hourly_rate, machine.visibility, machine.circle_id, machine.accepted_workloads, defaultHourly]);
 
   const runnable = useMemo(
     () => (workloads.data ?? []).filter((w) => w.requires.filter((r) => r !== 'python').every((r) => machine.capabilities.includes(r))),
@@ -47,6 +49,9 @@ export function ListingCard({ machine, onSaved }: { machine: Machine; onSaved: (
     try {
       const hourlyRate = rentable ? Math.round(Number(hourly)) : null;
       if (rentable && (!hourlyRate || hourlyRate < 1)) throw new Error('Enter an hourly rate of at least 1 credit.');
+      if (rentable && hourlyRate! > machine.max_hourly_rate) {
+        throw new Error(`A ${machine.device_tier_label} machine can be rented for at most ${credits(machine.max_hourly_rate)} credits per hour.`);
+      }
       await endpoints.updateListing(machine.id, {
         rate_multiplier: multiplier,
         hourly_rate: hourlyRate,
@@ -69,8 +74,22 @@ export function ListingCard({ machine, onSaved }: { machine: Machine; onSaved: (
       <CardHeader title="Listing" />
       <div className="grid gap-6 p-5 lg:grid-cols-2">
         <div className="space-y-5">
+          <div className="rounded-md border border-line bg-bg px-3 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-muted">Device tier</span>
+              <TierBadge tier={machine.device_tier} label={machine.device_tier_label} />
+            </div>
+            <p className="mt-1.5 text-muted">
+              {machine.ever_connected
+                ? <>Based on {machine.cpu_cores} threads, {bytes(machine.total_ram)} RAM and {machine.gpu_info || machine.capabilities.includes('gpu') ? 'a GPU' : 'no GPU'}. </>
+                : <>Connect the worker to rate this machine. Until then it counts as Basic. </>}
+              It can charge up to <span className="font-medium text-fg">{rate(machine.max_rate_multiplier)}</span> the market rate
+              and <span className="font-medium text-fg">{credits(machine.max_hourly_rate)}/h</span> for rentals.
+            </p>
+          </div>
           <Field label={`Price: ${rate(multiplier)} the market rate`} hint="Cheaper machines get picked first for cheap jobs.">
-            <input type="range" min={0.25} max={5} step={0.05} value={multiplier} onChange={(e) => setMultiplier(Number(e.target.value))} className="w-full accent-accent" />
+            <input type="range" min={0.25} max={machine.max_rate_multiplier} step={0.05} value={Math.min(multiplier, machine.max_rate_multiplier)} onChange={(e) => setMultiplier(Number(e.target.value))} className="w-full accent-accent" aria-label="Price multiplier" />
+            <div className="mt-1 flex justify-between text-2xs text-muted"><span>{rate(0.25)}</span><span>max {rate(machine.max_rate_multiplier)}</span></div>
           </Field>
           {examples.length > 0 && (
             <div className="text-xs">
@@ -93,7 +112,7 @@ export function ListingCard({ machine, onSaved }: { machine: Machine; onSaved: (
             </div>
             <p className="text-xs text-muted">A renter gets the whole machine for the hours they book; it runs only their jobs. You are paid for the time used.</p>
             {rentable && (
-              <Field label="Credits per hour" htmlFor="hourly">
+              <Field label={`Credits per hour (max ${credits(machine.max_hourly_rate)})`} htmlFor="hourly">
                 <input id="hourly" className="input tabular-nums" inputMode="numeric" value={hourly} onChange={(e) => setHourly(e.target.value.replace(/[^0-9]/g, ''))} />
               </Field>
             )}

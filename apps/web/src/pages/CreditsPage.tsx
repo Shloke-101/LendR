@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button, Card, CardHeader, EmptyState, ErrorState, LoadingBlock, PageHeader, Stat, Tabs } from '@/components/ui';
-import { ContributionJourney, TxTypeBadge } from '@/components/domain';
+import { ContributionCap, ContributionJourney, TxTypeBadge } from '@/components/domain';
 import { useApi } from '@/hooks/useApi';
 import { endpoints, type TxType } from '@/lib/api';
 import { credits, dateTime } from '@/lib/format';
@@ -34,8 +34,9 @@ export function CreditsPage() {
               <Stat label="Earned" value={credits(s.lifetime_earned)} />
               <Stat label="Spent" value={credits(s.lifetime_spent)} />
             </div>
-            <div>
+            <div className="space-y-5">
               <ContributionJourney summary={s} compact />
+              {s.contribution_daily_cap > 0 && <ContributionCap summary={s} />}
             </div>
           </div>
         )}

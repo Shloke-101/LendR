@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Clock, Store } from 'lucide-react';
 import { Alert, Badge, Button, Card, EmptyState, ErrorState, LoadingBlock, PageHeader, Stat, Tabs } from '@/components/ui';
-import { CapabilityChips, PriceTag, RentDialog, Reputation, ServiceCard, TrustNote } from '@/components/market';
+import { CapabilityChips, PriceTag, RentDialog, Reputation, ServiceCard, TierBadge, TrustNote } from '@/components/market';
 import { useApi } from '@/hooks/useApi';
 import { endpoints, type MarketMachine } from '@/lib/api';
 import { ago, bytes, CAPABILITY_LABEL, credits } from '@/lib/format';
@@ -203,7 +203,7 @@ function Machines() {
                     <td className="td min-w-[12rem] whitespace-normal"><CapabilityChips caps={m.capabilities} limit={4} /></td>
                     <td className="td"><Reputation score={m.reputation} verified={m.verified_tasks} /></td>
                     <td className="td">
-                      <PriceTag multiplier={m.rate_multiplier} />
+                      <div className="flex flex-wrap items-center gap-1.5"><PriceTag multiplier={m.rate_multiplier} /><TierBadge tier={m.device_tier} label={m.device_tier_label} /></div>
                       {m.hourly_rate != null && <p className="mt-1 text-xs text-muted">{credits(m.hourly_rate)}/h to rent</p>}
                     </td>
                     <td className="td">

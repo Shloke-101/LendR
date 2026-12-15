@@ -29,7 +29,8 @@ compute. After that, borrowing stays unlocked for good, even if the balance is l
    receiving tasks. Each task is verified before any credits are paid.
 4. **Set your listing.** Choose a price (a multiplier of the market rate, such as 0.8× or 1.5×),
    whether the whole machine can be rented by the hour, whether it is public or shared only with
-   one circle, and which services it accepts.
+   one circle, and which services it accepts. How high you can price depends on the machine's
+   [device tier](#device-tiers): a low-spec laptop can charge at most the market rate.
 5. **Run a job.** Once you have earned 1,000 credits, pick a service, upload your file and get a
    quote. You choose the most you will pay (Economy ≤ 1×, Standard ≤ 1.5×, Priority ≤ 3×); that
    amount is reserved, each task is charged at the price of the machine that actually ran it, and
@@ -235,10 +236,31 @@ endpoint lets users write balances.
   and that total is reserved. A task's real price is units × the service's market rate × the
   assigned machine's multiplier (0 on a machine the borrower has rented). On verified completion
   the sum of real prices is spent and paid to the lenders, and the rest is refunded.
-- **Platform job:** each verified task earns the machine owner `PLATFORM_REWARD_PER_TASK`.
+- **Platform job:** each verified task earns the machine owner `PLATFORM_REWARD_PER_TASK`, up to
+  `PLATFORM_DAILY_EARN_CAP` credits per owner in any rolling 24 hours, across all their machines.
+  At the cap, idle machines get no contribution tasks and a task already running pays only what is
+  left. Credits from borrowers' jobs and rentals are not capped: they are paid by other members, not
+  created by the platform.
 - **Rental:** the booked hours are reserved; at the end the minutes used are spent and paid to the
   owner, and the rest refunded (`reserve/spend/earn/refund:rental:…` keys).
 - On a verification failure, exhausted retries or cancellation, the job is refunded instead.
+
+#### Device tiers
+
+`services/pricing.py` rates each machine from the hardware its worker reports: points for CPU
+threads (4 / 8 / 16+ → 1 / 2 / 3), RAM (8 / 16 / 32 GB+ → 1 / 2 / 3) and an NVIDIA GPU (2). The
+tier caps the listing:
+
+| Tier | Points | Max price | Max hourly rental |
+|---|---|---|---|
+| Basic | 0–1 | 1.0× | 60 credits |
+| Standard | 2–3 | 1.5× | 150 credits |
+| Performance | 4–5 | 2.25× | 400 credits |
+| High-end | 6+ | 3.0× | 1,000 credits |
+
+The API rejects a listing above the tier's caps. When the worker reports weaker hardware than
+before, the listing is lowered to the new caps and the owner is notified. A machine that has
+never connected counts as Basic. The tier is shown in the marketplace and the listing editor.
 
 **Verification and reputation.** Each service verifies differently (see [Services](#services)).
 Outputs that fail are not paid and count against the machine's reputation score (0–100, shown in the
@@ -325,15 +347,42 @@ docker compose up --build -d
 Open http://localhost:3000 and create an account. The API listens on http://localhost:8000, with
 interactive docs at http://localhost:8000/docs.
 
+The stack (`docker-compose.yml`) runs four services, plus an optional worker:
+
+| Container | Image | Role | Networks |
+|---|---|---|---|
+| `lendr-web` | `lendr/web:local` (nginx) | Dashboard, worker download, proxy to the API (port 3000) | edge |
+| `lendr-api` | `lendr/api:local` | FastAPI coordinator: REST, WebSockets, scheduler, ledger (port 8000) | edge, data |
+| `lendr-postgres` | `postgres:16-alpine` | Database and task queue | data |
+| `lendr-redis` | `redis:7-alpine` | Rate-limit counters | data |
+| `worker` (profile `worker`) | `lendr/worker:local` | A compute node inside Docker | edge |
+
+The `lendr-data` network is internal, so PostgreSQL and Redis have no published ports and no
+internet access; only the API reaches them. Every service has a health check, restarts unless
+stopped, runs with `no-new-privileges`, and rotates its logs (3 × 10 MB). Data lives in the
+`lendr-postgres-data`, `lendr-redis-data` and `lendr-api-storage` volumes.
+
+```bash
+docker compose ps                   # status and health
+docker compose logs -f api          # follow one service
+docker compose build --no-cache     # rebuild every image from scratch
+```
+
 ### Connecting a machine
 
 Go to **My Machines → Add machine** and copy the connect key. The key is only shown once; you can
 generate a new one from the machine's page later.
 
-Run a worker inside Docker:
+Run a worker inside Docker, either once:
 
 ```bash
 docker compose run --rm -e LENDR_CONNECT_KEY=<key> worker
+```
+
+or as a service, with `LENDR_CONNECT_KEY=<key>` in `.env`:
+
+```bash
+docker compose --profile worker up -d
 ```
 
 Or run it directly on any computer with Python 3.11 or newer. This shares that computer's real
@@ -368,6 +417,7 @@ Settings are read from environment variables. Docker Compose picks them up from 
 | `JWT_SECRET_KEY`, `NODE_TOKEN_PEPPER` | development values | Must be set to long random strings when `APP_ENV` is not `development`. The API will not start otherwise. |
 | `BORROW_UNLOCK_THRESHOLD` | `1000` | Lifetime credits a member must earn before borrowing |
 | `PLATFORM_REWARD_PER_TASK` | `50` | Credits paid for each verified contribution task |
+| `PLATFORM_DAILY_EARN_CAP` | `1000` | Most contribution credits one member can earn in any 24 hours (`0` = no cap) |
 | `BORROW_CREDITS_PER_TASK` | `10` | Price per task when borrowing; paid to the lending machine's owner |
 | `PLATFORM_TASKS_ENABLED` | `true` | Send idle sharing machines contribution tasks so members can earn their first credits |
 | `PLATFORM_TASK_INTERVAL_SECONDS` | `5` | Minimum gap between contribution tasks for one machine |
@@ -484,7 +534,10 @@ LendR is an early version. Before relying on it with real users, be aware that:
   environments refuse to start on a schema mismatch. Back up before updating.
 - **Single API instance.** The scheduler and WebSocket hub run in one process. The ledger stays
   correct with several instances (row locks and unique keys), but dispatch and live events assume one.
-- **Contribution-task rewards are platform-funded and uncapped**, with no anti-farming limit.
+- **Contribution rewards are capped per account, not per person.** The daily cap stops one
+  account farming credits, but nothing stops someone opening several accounts.
+- **Device tiers trust the worker's report.** Hardware is self-reported, so a modified worker
+  could claim a higher tier. A benchmark task would be needed to confirm it.
 - **GPU use is limited.** Blender (Cycles) and Whisper use an NVIDIA GPU when present; video
   encoding and ML training run on the CPU. AMD and Apple GPUs aren't used in the container.
 - **Verification is sampled**, not exhaustive, for Blender, transcription and the maths spot checks;

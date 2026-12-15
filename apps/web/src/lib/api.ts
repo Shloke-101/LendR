@@ -86,7 +86,14 @@ export interface Machine {
   verified_tasks: number;
   failed_verifications: number;
   rented_until: string | null;
+  /** Device tier from the reported hardware, and the price caps it allows. */
+  device_tier: DeviceTier;
+  device_tier_label: string;
+  max_rate_multiplier: number;
+  max_hourly_rate: number;
 }
+
+export type DeviceTier = 'basic' | 'standard' | 'performance' | 'high_end';
 
 export interface ListingUpdate {
   rate_multiplier: number;
@@ -135,6 +142,8 @@ export interface MarketMachine {
   rentable: boolean;
   rented: boolean;
   rented_by_you: boolean;
+  device_tier: DeviceTier;
+  device_tier_label: string;
   reputation: number;
   verified_tasks: number;
   visibility: string;
@@ -326,6 +335,9 @@ export interface CreditSummary {
   borrow_unlocked_at: string | null;
   platform_reward_per_task: number;
   borrow_credits_per_task: number;
+  /** Contribution credits earned in the last 24 hours, and the cap (0 = no cap). */
+  contribution_earned_today: number;
+  contribution_daily_cap: number;
 }
 
 export type TxType = 'earn' | 'reserve' | 'spend' | 'refund';

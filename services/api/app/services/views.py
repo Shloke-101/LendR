@@ -12,6 +12,7 @@ from app.models.node import Node
 from app.models.task import Task
 from app.schemas.job import JobDetailOut, JobOut, TaskOut
 from app.schemas.machine import MachineOut, MarketplaceMachineOut
+from app.services.pricing import node_tier
 from app.services.ws_hub import hub
 from app.workloads import REGISTRY, workload_title
 
@@ -40,6 +41,7 @@ async def machine_stats(db: AsyncSession, node_ids: list[str]) -> dict[str, tupl
 
 def machine_out(node: Node, stats: tuple[int, int] = (0, 0)) -> MachineOut:
     connected = node.status != "offline" and hub.is_worker_connected_sync(node.id)
+    tier = node_tier(node)
     return MachineOut(
         id=node.id,
         name=node.device_name,
@@ -71,6 +73,10 @@ def machine_out(node: Node, stats: tuple[int, int] = (0, 0)) -> MachineOut:
         reputation=node.reputation,
         verified_tasks=node.verified_tasks,
         failed_verifications=node.failed_verifications,
+        device_tier=tier.id,
+        device_tier_label=tier.label,
+        max_rate_multiplier=tier.max_rate_multiplier,
+        max_hourly_rate=tier.max_hourly_rate,
     )
 
 
@@ -93,6 +99,7 @@ def marketplace_out(
 ) -> MarketplaceMachineOut:
     listed = is_listed(node)
     busy = node.status == "busy"
+    tier = node_tier(node)
     idle_cores = round(node.cpu_cores * max(0.0, 100.0 - node.cpu_usage) / 100.0)
     return MarketplaceMachineOut(
         id=node.id,
@@ -118,6 +125,8 @@ def marketplace_out(
         rentable=node.hourly_rate is not None and listed and renter_id is None,
         rented=renter_id is not None,
         rented_by_you=renter_id == viewer_id,
+        device_tier=tier.id,
+        device_tier_label=tier.label,
         reputation=node.reputation,
         verified_tasks=node.verified_tasks,
         visibility=node.visibility,

@@ -137,7 +137,7 @@ export function MachinesPage() {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <CapabilityChips caps={m.capabilities} limit={5} />
                     <span className="text-xs text-muted">
-                      {rate(m.rate_multiplier)} rate{m.hourly_rate != null ? ` · ${credits(m.hourly_rate)}/h` : ''}{m.visibility === 'circle' ? ' · circle only' : ''}
+                      {m.device_tier_label} · {rate(m.rate_multiplier)} rate{m.hourly_rate != null ? ` · ${credits(m.hourly_rate)}/h` : ''}{m.visibility === 'circle' ? ' · circle only' : ''}
                     </span>
                   </div>
                   <ResourceBar label="CPU usage" used={m.connected ? m.cpu_usage : 0} detail={m.connected ? `${m.cpu_usage.toFixed(0)}%` : '—'} />

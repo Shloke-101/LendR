@@ -9,13 +9,14 @@ Every movement:
 all inside the caller's database transaction. The caller commits.
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.models.credits import CreditAccount, CreditTransaction
+from app.models.job import Job
 from app.models.notification import Notification
 from app.models.user import User
 
@@ -131,6 +132,36 @@ async def _maybe_unlock(db: AsyncSession, user_id: str, account: CreditAccount) 
         )
     )
     await db.flush()
+
+
+CONTRIBUTION_WINDOW = timedelta(hours=24)
+
+
+async def contribution_earned(db: AsyncSession, user_ids: set[str]) -> dict[str, int]:
+    """Platform-funded credits each user earned in the last 24 hours."""
+    if not user_ids:
+        return {}
+    since = datetime.now(timezone.utc) - CONTRIBUTION_WINDOW
+    rows = await db.execute(
+        select(CreditTransaction.user_id, func.coalesce(func.sum(CreditTransaction.amount), 0))
+        .join(Job, CreditTransaction.job_id == Job.id)
+        .where(
+            CreditTransaction.user_id.in_(user_ids),
+            CreditTransaction.type == "earn",
+            CreditTransaction.created_at >= since,
+            Job.execution_mode == "platform",
+        )
+        .group_by(CreditTransaction.user_id)
+    )
+    earned = {uid: 0 for uid in user_ids}
+    earned.update({uid: int(total) for uid, total in rows.all()})
+    return earned
+
+
+def contribution_remaining(earned: int) -> int | None:
+    """Credits still allowed today, or None when there is no cap."""
+    cap = get_settings().platform_daily_earn_cap
+    return None if cap <= 0 else max(0, cap - earned)
 
 
 def summarize(account: CreditAccount, user: User) -> dict:
