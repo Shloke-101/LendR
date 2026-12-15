@@ -41,7 +41,7 @@ services:
       retries: 10
 
   api:
-    build: ./services/api
+    build: ./backend
     restart: unless-stopped
     environment:
       APP_ENV: production
@@ -70,7 +70,7 @@ services:
   web:
     build:
       context: .
-      dockerfile: apps/web/Dockerfile
+      dockerfile: frontend/Dockerfile
     restart: unless-stopped
     depends_on:
       api:

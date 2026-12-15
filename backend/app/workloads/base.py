@@ -6,7 +6,7 @@ Every job type on LendR is a Workload with five parts:
             form fields and input file the dashboard shows
   plan      validate the submission and split it into the first tasks (runs on the
             coordinator, in a worker thread, with a scratch directory)
-  run       executed by the worker agent on a lender's machine (services/worker-agent)
+  run       executed by the worker agent on a lender's machine (worker/)
   advance   called each time every open task of the job has finished: verify the
             outputs, then either return more tasks (the next phase: a merge, a
             verification copy, the next training round) or the final result

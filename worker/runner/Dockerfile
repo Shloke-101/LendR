@@ -1,10 +1,10 @@
 # LendR runner image: the sandbox in which lenders' machines run Blender and FFmpeg.
 #
-#   docker build -t lendr/runner:latest services/worker-agent/runner
+#   docker build -t lendr/runner:latest worker/runner
 #
 # The worker starts it per task with no network, a read-only root filesystem, all
 # Linux capabilities dropped, a process limit, and only the task's scratch folder
-# mounted at /work (see services/worker-agent/sandbox.py).
+# mounted at /work (see worker/sandbox.py).
 FROM debian:bookworm-slim
 
 ARG BLENDER_VERSION=4.2.3

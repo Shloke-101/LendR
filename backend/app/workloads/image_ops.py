@@ -1,7 +1,7 @@
 """Image batch operation shared by the coordinator (spot checks) and the worker.
 
-Keep this file identical in services/api/app/workloads/image_ops.py and
-services/worker-agent/image_ops.py: the coordinator re-runs one image with this
+Keep this file identical in backend/app/workloads/image_ops.py and
+worker/image_ops.py: the coordinator re-runs one image with this
 exact code to verify a lender's output.
 """
 

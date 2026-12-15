@@ -81,7 +81,7 @@ services:
   api:
     <<: *service
     build:
-      context: ./services/api
+      context: ./backend
     image: lendr/api:local
     container_name: lendr-api
     init: true
@@ -119,7 +119,7 @@ services:
     <<: *service
     build:
       context: .
-      dockerfile: apps/web/Dockerfile
+      dockerfile: frontend/Dockerfile
     image: lendr/web:local
     container_name: lendr-web
     ports:
@@ -135,7 +135,7 @@ services:
   worker:
     <<: *service
     build:
-      context: ./services/worker-agent
+      context: ./worker
     image: lendr/worker:local
     profiles: ["worker"]
     init: true

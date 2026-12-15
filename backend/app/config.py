@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _HERE = Path(__file__).resolve()
 # Repository-root .env when running from a checkout; absent inside containers.
-_ROOT_ENV = _HERE.parents[3] / ".env" if len(_HERE.parents) > 3 else Path(".env")
+_ROOT_ENV = _HERE.parents[2] / ".env" if len(_HERE.parents) > 2 else Path(".env")
 
 
 class Settings(BaseSettings):

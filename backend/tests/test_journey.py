@@ -17,7 +17,7 @@ import httpx
 import pytest
 import uvicorn
 
-_WORKER_DIR = str(Path(__file__).resolve().parents[2] / "worker-agent")
+_WORKER_DIR = str(Path(__file__).resolve().parents[2] / "worker")
 if _WORKER_DIR not in sys.path:
     sys.path.insert(0, _WORKER_DIR)
 

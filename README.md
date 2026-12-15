@@ -45,8 +45,8 @@ available.
 
 ## Services
 
-Each service is a workload plugin (`services/api/app/workloads/`) that splits the job, verifies the
-results and merges them; the worker runs its part (`services/worker-agent/runners.py`).
+Each service is a workload plugin (`backend/app/workloads/`) that splits the job, verifies the
+results and merges them; the worker runs its part (`worker/runners.py`).
 
 | Service | Splits by | Market rate | Lender needs | Verification | You get |
 |---|---|---|---|---|---|
@@ -69,7 +69,7 @@ enough. The browser reads video and audio durations, so the coordinator never ne
 
 Each choice below is listed with what it does in LendR and why it was picked.
 
-### Frontend: `apps/web`
+### Frontend: `frontend/`
 
 | Technology | Purpose in LendR | Why |
 |---|---|---|
@@ -84,7 +84,7 @@ Each choice below is listed with what it does in LendR and why it was picked.
 | **lucide-react** | Icons | Lightweight, tree-shakable icon set |
 | **Vitest + Testing Library + jsdom** | Frontend unit tests | Shares the Vite config, so tests run against the same build setup as the app |
 
-### Backend coordinator: `services/api`
+### Backend coordinator: `backend/`
 
 | Technology | Purpose in LendR | Why |
 |---|---|---|
@@ -103,7 +103,7 @@ Each choice below is listed with what it does in LendR and why it was picked.
 | **python-multipart** | Parses file uploads (job inputs, worker outputs) | Required by FastAPI for multipart forms, streamed to disk |
 | **pytest + pytest-asyncio + httpx** | API tests, including an end-to-end multi-user journey and concurrency tests | httpx drives the ASGI app directly; the journey test runs real workers against a real server |
 
-### Worker agent: `services/worker-agent`
+### Worker agent: `worker/`
 
 | Technology | Purpose in LendR | Why |
 |---|---|---|
@@ -133,7 +133,6 @@ Each choice below is listed with what it does in LendR and why it was picked.
 | **Docker + Docker Compose** | Runs the whole stack (postgres, redis, api, web, worker) with health checks | One command to start everything, identical on every machine |
 | **nginx** | Serves the built dashboard, proxies `/api`, `/ws` and `/health` to the API, and hosts `/downloads/lendr-worker.zip` | The browser talks to a single origin (no CORS in production), and static files are served efficiently |
 | **Caddy** (production) | Public entry point: HTTPS with automatic Let's Encrypt certificates, security headers | Free, automatically renewed TLS with almost no configuration |
-| **PowerShell / batch scripts** | `start-backend.ps1`, `start-frontend.ps1`, `start-worker.ps1`, `start-all.bat` | Quick local development on Windows without Docker for the app services |
 
 ---
 
@@ -160,7 +159,7 @@ Each choice below is listed with what it does in LendR and why it was picked.
 
 ### Components
 
-#### 1. Web dashboard (`apps/web`)
+#### 1. Web dashboard (`frontend/`)
 
 The user-facing app. Pages: Overview, Compute Marketplace (Services and Machines tabs), New job
 (service picker, file upload, settings, speed tier and a live quote), My Jobs, Job detail (phases,
@@ -174,7 +173,7 @@ plus sign-in and registration.
 - **API client** (`src/lib/api.ts`) wraps every endpoint.
 - In production nginx serves the build; in development the Vite proxy forwards API calls.
 
-#### 2. Coordinator API (`services/api`)
+#### 2. Coordinator API (`backend/`)
 
 The central service. Everything goes through it: accounts, machines, jobs, scheduling and credits.
 
@@ -266,7 +265,7 @@ never connected counts as Basic. The tier is shown in the marketplace and the li
 Outputs that fail are not paid and count against the machine's reputation score (0–100, shown in the
 marketplace); verified work raises it.
 
-#### 3. Worker agent (`services/worker-agent`)
+#### 3. Worker agent (`worker/`)
 
 Runs on each member's computer and turns it into a compute node.
 
@@ -389,7 +388,7 @@ Or run it directly on any computer with Python 3.11 or newer. This shares that c
 hardware, whereas a worker inside Docker reports the Docker VM's CPU and memory.
 
 ```bash
-cd services/worker-agent
+cd worker
 pip install -r requirements.txt
 python main.py --key <key> --api-url http://localhost:3000
 ```
@@ -431,22 +430,44 @@ Settings are read from environment variables. Docker Compose picks them up from 
 
 ## Development and tests
 
-Run PostgreSQL and Redis in Docker and the rest directly on your machine (Windows scripts shown):
+Run PostgreSQL and Redis in Docker and the rest directly on your machine. Stop the full Docker stack
+first (`docker compose down`), because both use the same container names. Then, from the repository
+root:
 
-```powershell
-docker compose -f infrastructure/docker-compose.yml up -d
-.\start-backend.ps1                 # API on http://localhost:8000
-.\start-frontend.ps1                # Dashboard on http://localhost:5173
-.\start-worker.ps1 -Key <key>
+```bash
+docker compose -f deploy/docker-compose.dev.yml up -d
 ```
 
-The Vite dev server proxies `/api` and `/ws` to the API. Workers started with `start-worker.ps1`
-connect to the API directly on port 8000.
+Run each of these in its own terminal, starting from the repository root each time:
+
+```bash
+# API on http://localhost:8000
+cd backend
+pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --port 8000
+```
+
+```bash
+# Dashboard on http://localhost:5173
+cd frontend
+npm install
+npm run dev
+```
+
+```bash
+# Worker
+cd worker
+pip install -r requirements.txt
+python main.py --key <key> --api-url http://localhost:8000
+```
+
+Use a separate virtual environment for `backend` and `worker`. The Vite dev server proxies `/api` and
+`/ws` to the API; the worker connects to the API directly on port 8000.
 
 To let a machine run Blender (and FFmpeg) in the sandbox, build the runner image on it once:
 
 ```bash
-docker build -t lendr/runner:latest services/worker-agent/runner
+docker build -t lendr/runner:latest worker/runner
 ```
 
 Transcription needs `pip install faster-whisper` on the lending machine.
@@ -454,9 +475,9 @@ Transcription needs `pip install faster-whisper` on the lending machine.
 Run the tests from the repository root, with each Python service's dependencies installed:
 
 ```bash
-(cd services/api && python -m pytest -q)            # API, including end-to-end tests with real workers
-(cd services/worker-agent && python -m pytest -q)   # worker
-(cd apps/web && npm test && npm run build)          # dashboard
+(cd backend && python -m pytest -q)          # API, including end-to-end tests with real workers
+(cd worker && python -m pytest -q)           # worker
+(cd frontend && npm test && npm run build)   # dashboard
 ```
 
 The API tests use SQLite by default. The concurrency tests need PostgreSQL and are skipped
@@ -465,18 +486,28 @@ otherwise. To run them, start a throwaway database (it is wiped before every tes
 ```bash
 docker run -d --name lendr-testdb -p 15432:5432 \
   -e POSTGRES_USER=lendr -e POSTGRES_PASSWORD=test -e POSTGRES_DB=lendr_test postgres:16-alpine
-cd services/api
+cd backend
 TEST_DATABASE_URL=postgresql+asyncpg://lendr:test@localhost:15432/lendr_test python -m pytest -q
 ```
 
 ### Project layout
 
 ```
-apps/web/               React, TypeScript, Vite and Tailwind dashboard
-services/api/           FastAPI coordinator: REST API, WebSockets, scheduler, workloads, ledger, storage
-services/worker-agent/  Python worker that runs on members' computers (runner/ holds the sandbox image)
-deploy/                 Caddy configuration for production
-infrastructure/         PostgreSQL and Redis for local development
+LendR/
+├── frontend/                 React, TypeScript, Vite and Tailwind dashboard
+│   └── src/                  Pages, components, hooks and API client
+├── backend/                  FastAPI coordinator
+│   ├── app/                  REST API, WebSockets, scheduler, workloads, ledger, storage
+│   └── tests/
+├── worker/                   Python worker that runs on members' computers
+│   ├── runner/               Sandbox image for Blender and FFmpeg
+│   └── tests/
+├── deploy/
+│   ├── Caddyfile             Caddy configuration for production
+│   └── docker-compose.dev.yml   PostgreSQL and Redis for local development
+├── docs/                     Technical overview
+├── docker-compose.yml        Full local stack
+└── docker-compose.prod.yml   Production stack
 ```
 
 ## Deployment

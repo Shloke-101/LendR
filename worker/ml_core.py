@@ -1,7 +1,7 @@
 """Small NumPy neural-network trainer shared by the coordinator and the worker.
 
-Keep this file identical in services/api/app/workloads/ml_core.py and
-services/worker-agent/ml_core.py. The coordinator uses it to prepare data, evaluate
+Keep this file identical in backend/app/workloads/ml_core.py and
+worker/ml_core.py. The coordinator uses it to prepare data, evaluate
 returned models on a held-out set lenders never see, and check that each lender's
 reported training loss is real.
 

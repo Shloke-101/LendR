@@ -3,13 +3,13 @@
   "configurations": [
     {
       "name": "lendr-api",
-      "runtimeExecutable": "services/api/.venv/Scripts/python.exe",
+      "runtimeExecutable": "backend/.venv/Scripts/python.exe",
       "runtimeArgs": [
         "-m",
         "uvicorn",
         "app.main:app",
         "--app-dir",
-        "services/api",
+        "backend",
         "--host",
         "127.0.0.1",
         "--port",
@@ -22,7 +22,7 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": [
         "--prefix",
-        "apps/web",
+        "frontend",
         "run",
         "dev"
       ],
@@ -30,10 +30,10 @@
     },
     {
       "name": "lendr-api-local",
-      "runtimeExecutable": "services/api/.venv/Scripts/python.exe",
+      "runtimeExecutable": "backend/.venv/Scripts/python.exe",
       "runtimeArgs": [
         "-c",
-        "import os,sys; os.environ.update(DATABASE_URL='sqlite+aiosqlite:///./services/api/data/local.db', STORAGE_DIR='./services/api/data/storage', REDIS_URL='redis://localhost:6399/0', CORS_ORIGINS='http://localhost:5180'); sys.path.insert(0,'services/api'); os.makedirs('services/api/data', exist_ok=True); import uvicorn; uvicorn.run('app.main:app', host='127.0.0.1', port=8010)"
+        "import os,sys; os.environ.update(DATABASE_URL='sqlite+aiosqlite:///./backend/data/local.db', STORAGE_DIR='./backend/data/storage', REDIS_URL='redis://localhost:6399/0', CORS_ORIGINS='http://localhost:5180'); sys.path.insert(0,'backend'); os.makedirs('backend/data', exist_ok=True); import uvicorn; uvicorn.run('app.main:app', host='127.0.0.1', port=8010)"
       ],
       "port": 8010
     },
@@ -42,7 +42,7 @@
       "runtimeExecutable": "cmd",
       "runtimeArgs": [
         "/c",
-        "set LENDR_API_PROXY=http://localhost:8010&& npm --prefix apps/web run dev -- --port 5180 --strictPort"
+        "set LENDR_API_PROXY=http://localhost:8010&& npm --prefix frontend run dev -- --port 5180 --strictPort"
       ],
       "port": 5180
     }
