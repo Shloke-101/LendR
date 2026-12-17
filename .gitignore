@@ -41,3 +41,6 @@ backend/data/
 # Worker downloaded from a running stack (source lives in worker/)
 /lendr-worker/
 /lendr-worker.zip
+
+# Local datasets and trained models
+/data/
